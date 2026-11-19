@@ -1,0 +1,81 @@
+# 🐾 ZooCRM — Backend Service
+
+> **Кейс №3: CRM-система для зоо-передержек** в рамках школы **WebCamp 2026**.  
+> Платформа для автоматизации учета номерного фонда (боксов), контроля бронирований и управления ежедневным расписанием процедур для питомцев.
+
+---
+
+## 🛠 Технологический стек
+
+![Kotlin](https://img.shields.io/badge/Kotlin-2.0+-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
+![Ktor](https://img.shields.io/badge/Ktor-3.0+-087CFA?style=for-the-badge&logo=ktor&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16+-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![Exposed](https://img.shields.io/badge/JetBrains%20Exposed-ORM-orange?style=for-the-badge)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+
+* **Фреймворк:** Ktor Server (Netty engine)
+* **Язык:** Kotlin (JVM 21)
+* **База данных:** PostgreSQL 16+
+* **ORM / Data Access:** JetBrains Exposed (DSL / DAO)
+* **Миграции:** Flyway
+* **Безопасность и Auth:** JWT (Access + Refresh токены), BCrypt
+* **Сборщик:** Gradle (Kotlin DSL)
+
+---
+
+## ✨ Ключевые возможности MVP
+
+* 🔐 **Ролевая модель доступа (RBAC):**
+  * `Сотрудник` — управление боксами, подтверждение броней, отметка чек-боксов в расписании.
+  * `Хозяин питомца` — создание заявок на передержку, карточки питомцев, просмотр статуса проживания.
+* 📅 **Таймлайн (Диаграмма Ганта):** Эффективная выдача занятости боксов за период без N+1 запросов.
+* 🛡 **Защита от овербукинга (Double-Booking):** Исключение пересечения дат броней на уровне СУБД (PostgreSQL Exclusion Constraints).
+* 📋 **Карта ежедневных задач:** Автоматическая генерация расписания процедур (кормление, выгул, медикаменты) при заселении постояльца.
+* ⚙️ **Конечный автомат бронирования (State Machine):** Строгая смена статусов `Новая` → `Подтверждена` → `Заселено` → `Выселено`.
+
+---
+
+## 🏛 Архитектура сервиса
+
+Проект построен по принципам **Clean Architecture** (Слоистой архитектуры):
+
+```text
+HTTP Request ──► [Routing / Endpoints]
+                       │
+                       ▼
+                 [Service Layer] ──► (Валидация, бизнес-правила, State Machine)
+                       │
+                       ▼
+               [Repository Layer] ──► (Exposed DSL, транзакции в корутинах)
+                       │
+                       ▼
+                 [PostgreSQL 16]
+```
+
+---
+
+## 🚀 Быстрый старт (Локальная разработка)
+
+### 1. Требования
+* JDK 21+
+* Docker и Docker Compose
+
+### 2. Запуск базы данных
+```bash
+docker-compose up -d
+```
+
+### 3. Запуск сервера
+```bash
+./gradlew run
+```
+Сервер будет доступен по адресу: `http://localhost:8080`  
+Эндпоинт проверки работоспособности: `GET http://localhost:8080/api/v1/health`
+
+---
+
+## 👥 Команда разработки
+* **Бэкенд-разработчик:** [@fluoixcore](https://github.com/fluoixcore)
+* **Фронтенд-разработчик:** *(в процессе)*
+* **Системный аналитик:** *(в процессе)*
+* **UI/UX дизайнер:** *(в процессе)*
