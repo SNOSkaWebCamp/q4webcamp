@@ -1,12 +1,22 @@
-# 🐾 ZooCRM — Backend Service
+# 🐾 ZooCRM
 
-> **Кейс №3: CRM-система для зоо-передержек** в рамках школы **WebCamp 2026**.  
+> **CRM-система для зоо-передержек** (Команда **Q4**).  
 > Платформа для автоматизации учета номерного фонда (боксов), контроля бронирований и управления ежедневным расписанием процедур для питомцев.
+
+---
+
+## 👥 Команда Q4
+
+* **Backend-разработчик:** [@fluoixcore](https://github.com/fluoixcore)
+* **Frontend-разработчик:** [@ollgazzh](https://github.com/ollgazzh)
+* **UI/UX дизайнер:** [@anastasiamadagueva-byte](https://github.com/anastasiamadagueva-byte)
+* **Системный аналитик:** [@katyach2007-star](https://github.com/katyach2007-star)
 
 ---
 
 ## 🛠 Технологический стек
 
+### Backend
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0+-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 ![Ktor](https://img.shields.io/badge/Ktor-3.0+-087CFA?style=for-the-badge&logo=ktor&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16+-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
@@ -20,6 +30,9 @@
 * **Миграции:** Flyway
 * **Безопасность и Auth:** JWT (Access + Refresh токены), BCrypt
 * **Сборщик:** Gradle (Kotlin DSL)
+
+### Frontend
+* *(Стек будет дополнен фронтенд-разработчиком)*
 
 ---
 
@@ -35,7 +48,7 @@
 
 ---
 
-## 🏛 Архитектура сервиса
+## 🏛 Архитектура бэкенд-сервиса
 
 Проект построен по принципам **Clean Architecture** (Слоистой архитектуры):
 
@@ -59,23 +72,18 @@ HTTP Request ──► [Routing / Endpoints]
 ### 1. Требования
 * JDK 21+
 * Docker и Docker Compose
+* Node.js *(для фронтенда)*
 
-### 2. Запуск базы данных
+### 2. Запуск бэкенда
 ```bash
+# 1. Запуск базы данных в Docker
 docker-compose up -d
-```
 
-### 3. Запуск сервера
-```bash
+# 2. Запуск Ktor сервера
 ./gradlew run
 ```
 Сервер будет доступен по адресу: `http://localhost:8080`  
 Эндпоинт проверки работоспособности: `GET http://localhost:8080/api/v1/health`
 
----
-
-## 👥 Команда разработки
-* **Бэкенд-разработчик:** [@fluoixcore](https://github.com/fluoixcore)
-* **Фронтенд-разработчик:** *(в процессе)*
-* **Системный аналитик:** *(в процессе)*
-* **UI/UX дизайнер:** *(в процессе)*
+### 3. Запуск фронтенда
+*(Инструкция будет дополнена фронтенд-разработчиком)*
