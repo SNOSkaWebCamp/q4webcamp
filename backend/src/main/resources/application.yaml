@@ -1,0 +1,9 @@
+ktor:
+  deployment:
+    port: 8080
+  application:
+    modules:
+      - com.q4webcamp.HttpKt.configureHttp
+      - com.q4webcamp.SerializationKt.configureSerialization
+      - com.q4webcamp.RoutingKt.configureRouting
+      - com.q4webcamp.MonitoringKt.configureCallLogging
