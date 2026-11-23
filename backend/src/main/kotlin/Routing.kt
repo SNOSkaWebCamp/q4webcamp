@@ -6,6 +6,8 @@ import io.ktor.server.routing.*
 
 fun Application.configureRouting() {
     routing {
+        healthRoutes()
+
         get("/") {
             call.respondText("Hello, World!")
         }
