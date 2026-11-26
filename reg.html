@@ -4,22 +4,22 @@
         <form class="reg">
             <label>
                 Имя и фамилия
-                <input type="text" placeholder="Введите имя и фамилию" required>
+                <input type="text" name="fullName" placeholder="Введите имя и фамилию" required>
             </label>
 
             <label>
                 Номер телефона
-                <input type="tel" placeholder="Введите номер телефона" required>
+                <input type="tel" name="phone" placeholder="Введите номер телефона" required>
             </label>
 
             <label>
                 Почта
-                <input type="email" placeholder="Введите почту" required>
+                <input type="email" name="email" placeholder="Введите почту" required>
             </label>
 
             <label>
                 Придумайте пароль
-                <input type="password" placeholder="Введите пароль" required>
+                <input type="password" name="password" placeholder="Введите пароль" required>
             </label>
 
             <label>
@@ -29,5 +29,9 @@
 
             <button type="submit">Продолжить</button>
         </form>
+
+        <div class="loginlink">
+            <a href="index.html" class="btnlogin">У меня уже есть аккаунт</a>
+        </div>
     </main>
 </body>
