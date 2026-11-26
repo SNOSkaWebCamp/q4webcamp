@@ -57,3 +57,20 @@ CREATE TABLE daily_tasks (
 );
 
 CREATE INDEX daily_tasks_date_idx ON daily_tasks(booking_id, task_date);
+
+CREATE TABLE email_verifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email VARCHAR(255) NOT NULL,
+    code_hash VARCHAR(255) NOT NULL,
+    type VARCHAR(50) NOT NULL CHECK (type IN ('REGISTRATION', 'PASSWORD_RESET')),
+    payload JSONB,
+    attempts_left INT NOT NULL DEFAULT 5 CHECK (attempts_left BETWEEN 0 AND 5),
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_verification_expiry CHECK (expires_at > created_at)
+);
+
+CREATE INDEX idx_email_active
+    ON email_verifications (LOWER(email), type, created_at DESC)
+    WHERE used_at IS NULL;
