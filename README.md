@@ -10,7 +10,7 @@
 * **Backend-разработчик:** [@fluoixcore](https://github.com/fluoixcore)
 * **Frontend-разработчик:** [@ollgazzh](https://github.com/ollgazzh)
 * **UI/UX дизайнер:** [@anastasiamadagueva-byte](https://github.com/anastasiamadagueva-byte)
-* **Системный аналитик:** [@katyach2007-star](https://github.com/katyach2007-star)
+* **Системный аналитик:** [@fluoixcore](https://github.com/fluoixcore)
 
 ---
 
@@ -32,7 +32,7 @@
 * **Сборщик:** Gradle (Kotlin DSL)
 
 ### Frontend
-* *(Стек будет дополнен фронтенд-разработчиком)*
+Html, css, vue, vite, javascript, typescript
 
 ---
 
