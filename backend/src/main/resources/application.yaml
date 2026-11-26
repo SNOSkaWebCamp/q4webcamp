@@ -7,6 +7,7 @@ ktor:
       - com.q4webcamp.HttpKt.configureHttp
       - com.q4webcamp.SerializationKt.configureSerialization
       - com.q4webcamp.StatusPagesKt.configureStatusPages
+      - com.q4webcamp.SecurityKt.configureSecurity
       - com.q4webcamp.RoutingKt.configureRouting
       - com.q4webcamp.MonitoringKt.configureCallLogging
 

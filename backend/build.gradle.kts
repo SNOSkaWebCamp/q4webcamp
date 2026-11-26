@@ -42,6 +42,7 @@ dependencies {
     implementation(libs.flyway.postgres)
 
     implementation(libs.jbcrypt)
+    implementation(libs.jakarta.mail)
 
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.server.testHost)
