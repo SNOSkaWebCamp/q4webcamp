@@ -1,4 +1,3 @@
-
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(ktorLibs.plugins.ktor)
@@ -15,6 +14,7 @@ application {
 kotlin {
     jvmToolchain(21)
 }
+
 dependencies {
     implementation(ktorLibs.serialization.kotlinx.json)
     implementation(ktorLibs.server.callLogging)
@@ -25,6 +25,29 @@ dependencies {
     implementation(ktorLibs.server.netty)
     implementation(libs.logback.classic)
 
+    implementation(ktorLibs.server.statusPages)
+
+    implementation(ktorLibs.server.auth)
+    implementation(ktorLibs.server.auth.jwt)
+
+    implementation(libs.postgres.driver)
+    implementation(libs.hikari.cp)
+
+    implementation(libs.exposed.core)
+    implementation(libs.exposed.jdbc)
+    implementation(libs.exposed.javatime)
+    implementation(libs.exposed.json)
+
+    implementation(libs.flyway.core)
+    implementation(libs.flyway.postgres)
+
+    implementation(libs.jbcrypt)
+    implementation(libs.jakarta.mail)
+
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.server.testHost)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

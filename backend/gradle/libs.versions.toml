@@ -2,10 +2,30 @@
 kotlin = "2.4.20"
 logback = "1.6.3"
 
+exposed = "1.6.1"
+hikaricp = "7.1.0"
+postgres = "42.7.14"
+flyway = "13.12.2"
+jbcrypt = "0.4"
+
 [libraries]
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 
+postgres-driver = { module = "org.postgresql:postgresql", version.ref = "postgres" }
+
+hikari-cp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
+
+exposed-core = { module = "org.jetbrains.exposed:exposed-core", version.ref = "exposed" }
+exposed-jdbc = { module = "org.jetbrains.exposed:exposed-jdbc", version.ref = "exposed" }
+exposed-javatime = { module = "org.jetbrains.exposed:exposed-java-time", version.ref = "exposed" }
+exposed-json = { module = "org.jetbrains.exposed:exposed-json", version.ref = "exposed" }
+
+flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
+flyway-postgres = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
+
+jbcrypt = { module = "org.mindrot:jbcrypt", version.ref = "jbcrypt" }
+jakarta-mail = { module = "com.sun.mail:jakarta.mail", version = "2.0.1" }
+
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
-kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

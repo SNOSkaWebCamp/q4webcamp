@@ -3,7 +3,15 @@ ktor:
     port: 8080
   application:
     modules:
+      - com.q4webcamp.database.DatabasesKt.configureDatabases
       - com.q4webcamp.HttpKt.configureHttp
       - com.q4webcamp.SerializationKt.configureSerialization
+      - com.q4webcamp.StatusPagesKt.configureStatusPages
+      - com.q4webcamp.SecurityKt.configureSecurity
       - com.q4webcamp.RoutingKt.configureRouting
       - com.q4webcamp.MonitoringKt.configureCallLogging
+
+database:
+  jdbcUrl: "$DB_JDBC_URL:jdbc:postgresql://localhost:5433/zoocrm_db"
+  username: "$DB_USERNAME:zoocrm_admin"
+  password: "$DB_PASSWORD:7#2khu@kp~vwQ"
