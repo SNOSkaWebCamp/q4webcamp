@@ -6,6 +6,9 @@ import com.q4webcamp.features.auth.routing.authRoutes
 import com.q4webcamp.features.auth.security.JwtService
 import com.q4webcamp.features.auth.service.AuthService
 import com.q4webcamp.features.auth.service.SmtpEmailSender
+import com.q4webcamp.features.box.repository.ExposedBoxRepository
+import com.q4webcamp.features.box.routing.boxRoutes
+import com.q4webcamp.features.box.service.BoxService
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -17,9 +20,13 @@ fun Application.configureRouting() {
     val jwtService = JwtService()
     val authService = AuthService(userRepository, verificationRepository, emailSender, jwtService)
 
+    val boxRepository = ExposedBoxRepository()
+    val boxService = BoxService(boxRepository)
+
     routing {
         healthRoutes()
         authRoutes(authService)
+        boxRoutes(boxService)
 
         get("/") {
             call.respondText("Hello, World!")
