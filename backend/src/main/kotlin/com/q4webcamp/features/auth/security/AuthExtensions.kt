@@ -27,3 +27,14 @@ fun ApplicationCall.getUserId(): Int {
     return principal.payload.getClaim("userId")?.asInt()
         ?: throw AppException(HttpStatusCode.Unauthorized, "UNAUTHORIZED", "Идентификатор пользователя не найден в токене")
 }
+
+fun ApplicationCall.getUserRole(): UserRole {
+    val principal = this.principal<JWTPrincipal>()
+        ?: throw AppException(HttpStatusCode.Unauthorized, "UNAUTHORIZED", "Требуется авторизация")
+
+    val roleStr = principal.payload.getClaim("role")?.asString()
+        ?: throw AppException(HttpStatusCode.Unauthorized, "UNAUTHORIZED", "Роль пользователя не найдена в токене")
+
+    return runCatching { UserRole.valueOf(roleStr) }.getOrNull()
+        ?: throw AppException(HttpStatusCode.Unauthorized, "UNAUTHORIZED", "Некорректная роль пользователя")
+}

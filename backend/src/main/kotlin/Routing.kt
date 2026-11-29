@@ -9,6 +9,9 @@ import com.q4webcamp.features.auth.service.SmtpEmailSender
 import com.q4webcamp.features.box.repository.ExposedBoxRepository
 import com.q4webcamp.features.box.routing.boxRoutes
 import com.q4webcamp.features.box.service.BoxService
+import com.q4webcamp.features.pet.repository.ExposedPetRepository
+import com.q4webcamp.features.pet.routing.petRoutes
+import com.q4webcamp.features.pet.service.PetService
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -23,10 +26,14 @@ fun Application.configureRouting() {
     val boxRepository = ExposedBoxRepository()
     val boxService = BoxService(boxRepository)
 
+    val petRepository = ExposedPetRepository()
+    val petService = PetService(petRepository)
+
     routing {
         healthRoutes()
         authRoutes(authService)
         boxRoutes(boxService)
+        petRoutes(petService)
 
         get("/") {
             call.respondText("Hello, World!")
