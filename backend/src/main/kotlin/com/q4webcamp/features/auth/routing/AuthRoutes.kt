@@ -3,6 +3,9 @@ package com.q4webcamp.features.auth.routing
 import com.q4webcamp.features.auth.dto.LoginRequest
 import com.q4webcamp.features.auth.dto.RegisterConfirmRequest
 import com.q4webcamp.features.auth.dto.RegisterStartRequest
+import com.q4webcamp.features.auth.dto.PasswordResetStartRequest
+import com.q4webcamp.features.auth.dto.PasswordResetVerifyRequest
+import com.q4webcamp.features.auth.dto.PasswordResetConfirmRequest
 import com.q4webcamp.features.auth.service.AuthService
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
@@ -34,6 +37,21 @@ fun Route.authRoutes(authService: AuthService) {
             val request = call.receive<LoginRequest>()
             val response = authService.login(request)
             call.respond(HttpStatusCode.OK, response)
+        }
+
+        post("/password-reset/start") {
+            val request = call.receive<PasswordResetStartRequest>()
+            call.respond(HttpStatusCode.OK, authService.startPasswordReset(request))
+        }
+
+        post("/password-reset/verify") {
+            val request = call.receive<PasswordResetVerifyRequest>()
+            call.respond(HttpStatusCode.OK, authService.verifyPasswordReset(request))
+        }
+
+        post("/password-reset/confirm") {
+            val request = call.receive<PasswordResetConfirmRequest>()
+            call.respond(HttpStatusCode.OK, authService.confirmPasswordReset(request))
         }
 
         authenticate("auth-jwt", optional = true) {

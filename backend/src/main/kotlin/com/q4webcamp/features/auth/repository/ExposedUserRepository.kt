@@ -7,6 +7,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
 
 class ExposedUserRepository : UserRepository {
 
@@ -26,6 +27,13 @@ class ExposedUserRepository : UserRepository {
             .where { UsersTable.id eq id }
             .singleOrNull()
             ?.let { toUser(it) }
+    }
+
+    override fun updatePassword(email: String, passwordHash: String): Boolean {
+        val cleanEmail = email.trim().lowercase()
+        return UsersTable.update({ UsersTable.email.lowerCase() eq cleanEmail }) {
+            it[UsersTable.passwordHash] = passwordHash
+        } > 0
     }
 
     override fun create(
