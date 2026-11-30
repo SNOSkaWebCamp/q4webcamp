@@ -5,6 +5,9 @@ import com.q4webcamp.database.DatabaseFactory
 import com.q4webcamp.features.auth.dto.AuthResponse
 import com.q4webcamp.features.auth.dto.LoginRequest
 import com.q4webcamp.features.auth.dto.MessageResponse
+import com.q4webcamp.features.auth.dto.PasswordResetConfirmRequest
+import com.q4webcamp.features.auth.dto.PasswordResetStartRequest
+import com.q4webcamp.features.auth.dto.PasswordResetVerifyRequest
 import com.q4webcamp.features.auth.dto.RegisterConfirmRequest
 import com.q4webcamp.features.auth.dto.RegisterStartRequest
 import com.q4webcamp.features.auth.dto.UserResponse
@@ -190,4 +193,69 @@ class AuthService(
 
         return user.toResponse()
     }
+
+    suspend fun startPasswordReset(request: PasswordResetStartRequest): MessageResponse {
+        val email = request.email.trim().lowercase()
+        if (!email.contains("@") || !email.contains(".")) {
+            throw AppException(HttpStatusCode.BadRequest, "INVALID_EMAIL", "Электронная почта некорректного формата")
+        }
+
+        val user = DatabaseFactory.dbQuery { userRepository.findByEmail(email) }
+        if (user != null) {
+            val code = Random.nextInt(100000, 1000000).toString()
+            DatabaseFactory.dbQuery {
+                verificationRepository.create(
+                    email = email,
+                    codeHash = PasswordHasher.hash(code),
+                    type = VerificationType.PASSWORD_RESET,
+                    payload = null,
+                    expiresAt = OffsetDateTime.now().plusMinutes(10)
+                )
+            }
+            emailSender.sendVerificationCode(email, code)
+        }
+
+        return MessageResponse("Если аккаунт с такой почтой существует, мы отправили код подтверждения")
+    }
+
+    suspend fun verifyPasswordReset(request: PasswordResetVerifyRequest): MessageResponse {
+        val verification = getValidResetVerification(request.email, request.code)
+        if (verification == null) {
+            throw AppException(HttpStatusCode.BadRequest, "INVALID_CODE", "Неверный или просроченный код")
+        }
+        return MessageResponse("Почта подтверждена")
+    }
+
+    suspend fun confirmPasswordReset(request: PasswordResetConfirmRequest): MessageResponse {
+        if (request.password.length < 6) {
+            throw AppException(HttpStatusCode.BadRequest, "WEAK_PASSWORD", "Пароль должен состоять минимум из 6 символов")
+        }
+        val email = request.email.trim().lowercase()
+        val verification = getValidResetVerification(email, request.code)
+            ?: throw AppException(HttpStatusCode.BadRequest, "INVALID_CODE", "Неверный или просроченный код")
+
+        val marked = DatabaseFactory.dbQuery { verificationRepository.markUsed(verification.id) }
+        if (!marked) {
+            throw AppException(HttpStatusCode.Conflict, "ALREADY_USED", "Код уже использован или истёк")
+        }
+        val updated = DatabaseFactory.dbQuery {
+            userRepository.updatePassword(email, PasswordHasher.hash(request.password))
+        }
+        if (!updated) {
+            throw AppException(HttpStatusCode.NotFound, "USER_NOT_FOUND", "Пользователь не найден")
+        }
+        return MessageResponse("Пароль успешно изменён")
+    }
+
+    private suspend fun getValidResetVerification(emailValue: String, codeValue: String) =
+        DatabaseFactory.dbQuery {
+            verificationRepository.findActive(emailValue.trim().lowercase(), VerificationType.PASSWORD_RESET)
+        }?.let { verification ->
+            if (PasswordHasher.verify(codeValue.trim(), verification.codeHash)) {
+                verification
+            } else {
+                DatabaseFactory.dbQuery { verificationRepository.decrementAttempts(verification.id) }
+                null
+            }
+        }
 }

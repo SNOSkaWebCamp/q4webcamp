@@ -6,9 +6,16 @@ import com.q4webcamp.features.auth.routing.authRoutes
 import com.q4webcamp.features.auth.security.JwtService
 import com.q4webcamp.features.auth.service.AuthService
 import com.q4webcamp.features.auth.service.SmtpEmailSender
+import com.q4webcamp.features.box.repository.ExposedBoxRepository
+import com.q4webcamp.features.box.routing.boxRoutes
+import com.q4webcamp.features.box.service.BoxService
+import com.q4webcamp.features.pet.repository.ExposedPetRepository
+import com.q4webcamp.features.pet.routing.petRoutes
+import com.q4webcamp.features.pet.service.PetService
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import io.ktor.server.http.content.staticResources
 
 fun Application.configureRouting() {
     val userRepository = ExposedUserRepository()
@@ -17,15 +24,22 @@ fun Application.configureRouting() {
     val jwtService = JwtService()
     val authService = AuthService(userRepository, verificationRepository, emailSender, jwtService)
 
+    val boxRepository = ExposedBoxRepository()
+    val boxService = BoxService(boxRepository)
+
+    val petRepository = ExposedPetRepository()
+    val petService = PetService(petRepository)
+
     routing {
         healthRoutes()
         authRoutes(authService)
+        boxRoutes(boxService)
+        petRoutes(petService)
 
-        get("/") {
-            call.respondText("Hello, World!")
-        }
-        get("/json/kotlinx-serialization") {
-            call.respond(mapOf("hello" to "world"))
+        staticResources("/", "web")
+
+        get("/api/v1/status") {
+            call.respondText("ZooCRM API is running")
         }
     }
 }

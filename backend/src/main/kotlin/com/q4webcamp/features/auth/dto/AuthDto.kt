@@ -24,6 +24,15 @@ data class LoginRequest(
 )
 
 @Serializable
+data class PasswordResetStartRequest(val email: String)
+
+@Serializable
+data class PasswordResetVerifyRequest(val email: String, val code: String)
+
+@Serializable
+data class PasswordResetConfirmRequest(val email: String, val code: String, val password: String)
+
+@Serializable
 data class UserResponse(
     val id: Int,
     val email: String,

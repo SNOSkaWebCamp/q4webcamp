@@ -7,6 +7,7 @@ import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerializationException
 import java.sql.SQLException
 
 class AppException(
@@ -33,6 +34,26 @@ fun Application.configureStatusPages() {
                 ErrorResponse(
                     "BAD_REQUEST",
                     "Некорректный запрос"
+                )
+            )
+        }
+
+        exception<SerializationException> { call, cause ->
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ErrorResponse(
+                    "BAD_REQUEST",
+                    cause.message ?: "Некорректный формат данных в запросе"
+                )
+            )
+        }
+
+        exception<IllegalArgumentException> { call, cause ->
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ErrorResponse(
+                    "BAD_REQUEST",
+                    cause.message ?: "Некорректный аргумент запроса"
                 )
             )
         }

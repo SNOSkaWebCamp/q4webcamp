@@ -10,6 +10,11 @@ version = "1.0.0-SNAPSHOT"
 application {
     mainClass = "io.ktor.server.netty.EngineMain"
 }
+tasks.processResources {
+    from(rootProject.projectDir.parentFile.resolve("frontend/dist")) {
+        into("web")
+    }
+}
 
 kotlin {
     jvmToolchain(21)
@@ -51,3 +56,22 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+val jwtSecretFromEnvFile = rootProject.file("../.env")
+    .takeIf { it.isFile }
+    ?.useLines { lines -> lines.firstOrNull { it.startsWith("JWT_SECRET=") }?.substringAfter("=") }
+val configuredJwtSecret = providers.environmentVariable("JWT_SECRET").orNull ?: jwtSecretFromEnvFile
+
+tasks.withType<JavaExec>().configureEach {
+    if (!configuredJwtSecret.isNullOrBlank()) {
+        environment("JWT_SECRET", configuredJwtSecret)
+    }
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    if (!configuredJwtSecret.isNullOrBlank()) {
+        environment("JWT_SECRET", configuredJwtSecret)
+    }
+}
+
+
