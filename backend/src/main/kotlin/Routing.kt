@@ -9,6 +9,9 @@ import com.q4webcamp.features.auth.service.SmtpEmailSender
 import com.q4webcamp.features.box.repository.ExposedBoxRepository
 import com.q4webcamp.features.box.routing.boxRoutes
 import com.q4webcamp.features.box.service.BoxService
+import com.q4webcamp.features.booking.repository.ExposedBookingRepository
+import com.q4webcamp.features.booking.routing.bookingRoutes
+import com.q4webcamp.features.booking.service.BookingService
 import com.q4webcamp.features.pet.repository.ExposedPetRepository
 import com.q4webcamp.features.pet.routing.petRoutes
 import com.q4webcamp.features.pet.service.PetService
@@ -30,11 +33,15 @@ fun Application.configureRouting() {
     val petRepository = ExposedPetRepository()
     val petService = PetService(petRepository)
 
+    val bookingRepository = ExposedBookingRepository()
+    val bookingService = BookingService(bookingRepository, petRepository, boxRepository)
+
     routing {
         healthRoutes()
         authRoutes(authService)
         boxRoutes(boxService)
         petRoutes(petService)
+        bookingRoutes(bookingService)
 
         staticResources("/", "web")
 

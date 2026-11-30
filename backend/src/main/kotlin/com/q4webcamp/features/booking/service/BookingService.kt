@@ -1,0 +1,151 @@
+package com.q4webcamp.features.booking.service
+
+import com.q4webcamp.AppException
+import com.q4webcamp.database.DatabaseFactory
+import com.q4webcamp.features.auth.model.UserRole
+import com.q4webcamp.features.booking.dto.BookingResponse
+import com.q4webcamp.features.booking.dto.CreateBookingRequest
+import com.q4webcamp.features.booking.dto.UpdateBookingStatusRequest
+import com.q4webcamp.features.booking.dto.toResponse
+import com.q4webcamp.features.booking.model.BookingStatus
+import com.q4webcamp.features.booking.repository.BookingRepository
+import com.q4webcamp.features.box.repository.BoxRepository
+import com.q4webcamp.features.pet.repository.PetRepository
+import io.ktor.http.HttpStatusCode
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
+
+class BookingService(
+    private val bookingRepository: BookingRepository,
+    private val petRepository: PetRepository,
+    private val boxRepository: BoxRepository
+) {
+    suspend fun getBookings(userId: Int, role: UserRole, status: BookingStatus?): List<BookingResponse> =
+        DatabaseFactory.dbQuery {
+            val ownerPetIds = if (role == UserRole.OWNER) {
+                petRepository.findByOwnerId(userId).map { it.id }.toSet()
+            } else {
+                null
+            }
+
+            bookingRepository.findAll()
+                .asSequence()
+                .filter { ownerPetIds == null || it.petId in ownerPetIds }
+                .filter { status == null || it.status == status }
+                .map { it.toResponse() }
+                .toList()
+        }
+
+    suspend fun getBooking(id: Int, userId: Int, role: UserRole): BookingResponse = DatabaseFactory.dbQuery {
+        val booking = bookingRepository.findById(id)
+            ?: throw notFound()
+        ensureBookingAccess(booking.petId, userId, role)
+        booking.toResponse()
+    }
+
+    suspend fun createBooking(ownerId: Int, request: CreateBookingRequest): BookingResponse {
+        val checkIn = parseDate(request.checkInDate, "Дата заезда")
+        val checkOut = parseDate(request.checkOutDate, "Дата выезда")
+        if (checkIn.isBefore(LocalDate.now())) {
+            throw AppException(HttpStatusCode.BadRequest, "INVALID_CHECK_IN_DATE", "Дата заезда не может быть в прошлом")
+        }
+        if (!checkOut.isAfter(checkIn)) {
+            throw AppException(HttpStatusCode.BadRequest, "INVALID_DATE_RANGE", "Дата выезда должна быть позже даты заезда")
+        }
+
+        return DatabaseFactory.dbQuery {
+            val pet = petRepository.findById(request.petId)
+                ?: throw AppException(HttpStatusCode.NotFound, "PET_NOT_FOUND", "Питомец не найден")
+            if (pet.ownerId != ownerId) {
+                throw AppException(HttpStatusCode.NotFound, "PET_NOT_FOUND", "Питомец не найден")
+            }
+
+            bookingRepository.create(
+                petId = pet.id,
+                checkInDate = checkIn,
+                checkOutDate = checkOut
+            ).toResponse()
+        }
+    }
+
+    suspend fun updateStatus(
+        id: Int,
+        userId: Int,
+        role: UserRole,
+        request: UpdateBookingStatusRequest
+    ): BookingResponse = DatabaseFactory.dbQuery {
+        val booking = bookingRepository.findById(id)
+            ?: throw notFound()
+        val pet = ensureBookingAccess(booking.petId, userId, role)
+        validateTransition(booking.status, request.status, role)
+
+        if (role == UserRole.OWNER && request.boxId != null) {
+            throw AppException(HttpStatusCode.Forbidden, "BOX_ASSIGNMENT_FORBIDDEN", "Хозяин не может назначать бокс")
+        }
+
+        val assignedBoxId = if (request.status == BookingStatus.CONFIRMED) {
+            val boxId = request.boxId
+                ?: throw AppException(HttpStatusCode.BadRequest, "BOX_REQUIRED", "Для подтверждения брони нужно назначить бокс")
+            val box = boxRepository.findById(boxId)
+                ?: throw AppException(HttpStatusCode.NotFound, "BOX_NOT_FOUND", "Бокс не найден")
+            if (!box.isActive) {
+                throw AppException(HttpStatusCode.BadRequest, "BOX_INACTIVE", "Нельзя назначить неактивный бокс")
+            }
+            if (box.boxType.name != pet.type.name) {
+                throw AppException(HttpStatusCode.BadRequest, "BOX_TYPE_MISMATCH", "Тип бокса не подходит для этого питомца")
+            }
+            box.id
+        } else {
+            booking.boxId
+        }
+
+        if (request.status == BookingStatus.CHECKED_IN && LocalDate.now().isBefore(booking.checkInDate)) {
+            throw AppException(HttpStatusCode.BadRequest, "CHECK_IN_TOO_EARLY", "Заселить питомца можно не раньше даты заезда")
+        }
+
+        bookingRepository.updateStatus(id, booking.status, request.status, assignedBoxId)?.toResponse()
+            ?: throw AppException(
+                HttpStatusCode.Conflict,
+                "BOOKING_STATUS_CHANGED",
+                "Статус бронирования уже изменился. Обновите данные и повторите запрос"
+            )
+    }
+
+    private fun ensureBookingAccess(petId: Int, userId: Int, role: UserRole) =
+        petRepository.findById(petId)?.also { pet ->
+            if (role == UserRole.OWNER && pet.ownerId != userId) {
+                throw notFound()
+            }
+        } ?: throw notFound()
+
+    private fun validateTransition(from: BookingStatus, to: BookingStatus, role: UserRole) {
+        val isAllowed = when (from) {
+            BookingStatus.PENDING -> when (to) {
+                BookingStatus.CANCELLED -> true
+                BookingStatus.CONFIRMED -> role == UserRole.ADMIN
+                else -> false
+            }
+            BookingStatus.CONFIRMED -> role == UserRole.ADMIN && to in setOf(
+                BookingStatus.CHECKED_IN,
+                BookingStatus.CANCELLED
+            )
+            BookingStatus.CHECKED_IN -> role == UserRole.ADMIN && to == BookingStatus.CHECKED_OUT
+            BookingStatus.CHECKED_OUT, BookingStatus.CANCELLED -> false
+        }
+        if (!isAllowed) {
+            throw AppException(HttpStatusCode.Conflict, "INVALID_STATUS_TRANSITION", "Недопустимый переход статуса бронирования")
+        }
+    }
+
+    private fun parseDate(value: String, label: String): LocalDate = try {
+        LocalDate.parse(value)
+    } catch (_: DateTimeParseException) {
+        throw AppException(HttpStatusCode.BadRequest, "INVALID_DATE", "$label должна быть в формате YYYY-MM-DD")
+    }
+
+    private fun notFound() = AppException(
+        HttpStatusCode.NotFound,
+        "BOOKING_NOT_FOUND",
+        "Бронирование не найдено"
+    )
+}
