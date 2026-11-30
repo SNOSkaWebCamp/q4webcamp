@@ -1,13 +1,14 @@
-package com.q4webcamp.features.auth.security
+git switch feat/backend-devpackage com.q4webcamp.features.auth.security
 
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
+import com.q4webcamp.JwtConfig
 import com.q4webcamp.features.auth.model.User
 import com.q4webcamp.features.auth.model.UserRole
 import java.util.Date
 
 class JwtService(
-    private val secret: String = "zoocrm-jwt-secret-key-2026",
+    private val secret: String = JwtConfig.secret,
     private val issuer: String = "zoocrm-server",
     private val audience: String = "zoocrm-clients"
 ) {

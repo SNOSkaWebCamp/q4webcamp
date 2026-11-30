@@ -7,7 +7,6 @@ import io.ktor.server.auth.*
 import io.ktor.server.auth.jwt.*
 
 fun Application.configureSecurity() {
-    val secret = "zoocrm-jwt-secret-key-2026"
     val issuer = "zoocrm-server"
     val audience = "zoocrm-clients"
 
@@ -15,7 +14,7 @@ fun Application.configureSecurity() {
         jwt("auth-jwt") {
             realm = "zoocrm-access"
             verifier(
-                JWT.require(Algorithm.HMAC256(secret))
+                JWT.require(Algorithm.HMAC256(JwtConfig.secret))
                     .withIssuer(issuer)
                     .withAudience(audience)
                     .build()
@@ -30,3 +29,5 @@ fun Application.configureSecurity() {
         }
     }
 }
+
+
