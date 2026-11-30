@@ -10,6 +10,11 @@ version = "1.0.0-SNAPSHOT"
 application {
     mainClass = "io.ktor.server.netty.EngineMain"
 }
+tasks.processResources {
+    from(rootProject.projectDir.parentFile.resolve("frontend/dist")) {
+        into("web")
+    }
+}
 
 kotlin {
     jvmToolchain(21)
@@ -68,3 +73,5 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         environment("JWT_SECRET", configuredJwtSecret)
     }
 }
+
+

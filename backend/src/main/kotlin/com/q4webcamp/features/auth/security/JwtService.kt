@@ -1,4 +1,4 @@
-git switch feat/backend-devpackage com.q4webcamp.features.auth.security
+package com.q4webcamp.features.auth.security
 
 import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm

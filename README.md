@@ -72,18 +72,26 @@ HTTP Request ──► [Routing / Endpoints]
 ### 1. Требования
 * JDK 21+
 * Docker и Docker Compose
-* Node.js *(для фронтенда)*
+* Node.js 22.12+ и npm *(для фронтенда)*
 
 ### 2. Запуск бэкенда
-```bash
-# 1. Запуск базы данных в Docker
-docker-compose up -d
-
-# 2. Запуск Ktor сервера
-./gradlew run
+```powershell
+docker compose up -d postgres mailpit
+cd backend
+.\gradlew.bat run
 ```
 Сервер будет доступен по адресу: `http://localhost:8080`  
 Эндпоинт проверки работоспособности: `GET http://localhost:8080/api/v1/health`
 
 ### 3. Запуск фронтенда
-*(Инструкция будет дополнена фронтенд-разработчиком)*
+
+В отдельном PowerShell-окне:
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Откройте `http://127.0.0.1:5173/#/login`. Vite проксирует запросы `/api` на Ktor (`http://127.0.0.1:8080`). Для локальной проверки кода регистрации откройте Mailpit: `http://127.0.0.1:8025`.
+
+Для сборки production-фронтенда выполните `npm run build` в папке `frontend`, затем запустите backend. Ktor раздаёт собранную версию из `frontend/dist`.

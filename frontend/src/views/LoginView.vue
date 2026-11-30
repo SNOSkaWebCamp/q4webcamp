@@ -1,0 +1,56 @@
+<script setup lang="ts">
+import { ref } from "vue";
+import { RouterLink } from "vue-router";
+import AuthShell from "../components/AuthShell.vue";
+import AuthField from "../components/AuthField.vue";
+import { login } from "../api/auth";
+import { establishSession } from "../api/session";
+
+const email = ref("");
+const password = ref("");
+const busy = ref(false);
+const errorMessage = ref("");
+
+async function submit(): Promise<void> {
+  errorMessage.value = "";
+  busy.value = true;
+  try {
+    establishSession(await login(email.value, password.value));
+  } catch {
+    errorMessage.value = "Неверная почта или пароль";
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <AuthShell title="Авторизация">
+    <form class="auth-form login-form" @submit.prevent="submit">
+      <AuthField
+        v-model="email"
+        label="Почта"
+        name="email"
+        type="email"
+        autocomplete="username"
+        placeholder="Введите почту"
+        :invalid="Boolean(errorMessage)"
+        :error="errorMessage"
+        required
+      />
+      <AuthField
+        v-model="password"
+        label="Пароль"
+        name="password"
+        type="password"
+        autocomplete="current-password"
+        placeholder="Введите пароль"
+        :invalid="Boolean(errorMessage)"
+        required
+      />
+      <button class="action-button" type="submit" :disabled="busy">{{ busy ? "Входим…" : "Войти" }}</button>
+      <RouterLink class="action-button action-secondary" to="/register">Зарегистрироваться</RouterLink>
+      <RouterLink class="forgot-link" to="/forgot-password">Забыли пароль?</RouterLink>
+    </form>
+  </AuthShell>
+</template>

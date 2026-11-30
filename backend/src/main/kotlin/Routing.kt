@@ -15,6 +15,7 @@ import com.q4webcamp.features.pet.service.PetService
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import io.ktor.server.http.content.staticResources
 
 fun Application.configureRouting() {
     val userRepository = ExposedUserRepository()
@@ -35,11 +36,10 @@ fun Application.configureRouting() {
         boxRoutes(boxService)
         petRoutes(petService)
 
-        get("/") {
-            call.respondText("Hello, World!")
-        }
-        get("/json/kotlinx-serialization") {
-            call.respond(mapOf("hello" to "world"))
+        staticResources("/", "web")
+
+        get("/api/v1/status") {
+            call.respondText("ZooCRM API is running")
         }
     }
 }
