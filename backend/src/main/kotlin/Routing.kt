@@ -15,6 +15,8 @@ import com.q4webcamp.features.booking.service.BookingService
 import com.q4webcamp.features.pet.repository.ExposedPetRepository
 import com.q4webcamp.features.pet.routing.petRoutes
 import com.q4webcamp.features.pet.service.PetService
+import com.q4webcamp.features.timeline.routing.timelineRoutes
+import com.q4webcamp.features.timeline.service.TimelineService
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -35,6 +37,7 @@ fun Application.configureRouting() {
 
     val bookingRepository = ExposedBookingRepository()
     val bookingService = BookingService(bookingRepository, petRepository, boxRepository)
+    val timelineService = TimelineService(bookingRepository, boxRepository, petRepository)
 
     routing {
         healthRoutes()
@@ -42,6 +45,7 @@ fun Application.configureRouting() {
         boxRoutes(boxService)
         petRoutes(petService)
         bookingRoutes(bookingService)
+        timelineRoutes(timelineService)
 
         staticResources("/", "web")
 

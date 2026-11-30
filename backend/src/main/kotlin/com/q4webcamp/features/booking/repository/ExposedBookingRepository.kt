@@ -5,6 +5,9 @@ import com.q4webcamp.features.booking.model.BookingStatus
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
+import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
@@ -13,6 +16,15 @@ import java.time.LocalDate
 class ExposedBookingRepository : BookingRepository {
     override fun findAll(): List<Booking> = BookingsTable
         .selectAll()
+        .map(::toBooking)
+
+    override fun findOverlapping(from: LocalDate, to: LocalDate): List<Booking> = BookingsTable
+        .selectAll()
+        .where {
+            (BookingsTable.checkInDate lessEq to) and
+                (BookingsTable.checkOutDate greater from) and
+                (BookingsTable.status neq BookingStatus.CANCELLED.name)
+        }
         .map(::toBooking)
 
     override fun findById(id: Int): Booking? = BookingsTable
