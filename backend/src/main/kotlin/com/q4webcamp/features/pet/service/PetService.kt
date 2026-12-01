@@ -8,6 +8,8 @@ import com.q4webcamp.features.pet.dto.PetResponse
 import com.q4webcamp.features.pet.dto.toResponse
 import com.q4webcamp.features.pet.repository.PetRepository
 import io.ktor.http.*
+import java.time.LocalTime
+import java.time.format.DateTimeParseException
 
 class PetService(
     private val petRepository: PetRepository
@@ -55,6 +57,25 @@ class PetService(
                 throw AppException(HttpStatusCode.BadRequest, "INVALID_DIET_LENGTH", "Ограничения диеты не должны превышать 2000 символов")
             }
         }
+        request.careInstructions?.trim()?.let {
+            if (it.length > 2000) {
+                throw AppException(HttpStatusCode.BadRequest, "INVALID_CARE_INSTRUCTIONS_LENGTH", "Инструкции по уходу не должны превышать 2000 символов")
+            }
+        }
+        if (request.feedingTimes.size > 12) {
+            throw AppException(HttpStatusCode.BadRequest, "TOO_MANY_FEEDING_TIMES", "Можно указать не больше 12 кормлений в день")
+        }
+
+        val feedingTimes = request.feedingTimes.map { value ->
+            if (!value.matches(Regex("\\d{2}:\\d{2}"))) {
+                throw AppException(HttpStatusCode.BadRequest, "INVALID_FEEDING_TIME", "Время кормления должно быть в формате HH:mm")
+            }
+            try {
+                LocalTime.parse(value).toString().take(5)
+            } catch (_: DateTimeParseException) {
+                throw AppException(HttpStatusCode.BadRequest, "INVALID_FEEDING_TIME", "Указано некорректное время кормления")
+            }
+        }.distinct().sorted()
 
         return DatabaseFactory.dbQuery {
             val newPet = petRepository.create(
@@ -62,7 +83,9 @@ class PetService(
                 name = cleanName,
                 type = request.type,
                 breed = request.breed,
-                dietRestrictions = request.dietRestrictions
+                dietRestrictions = request.dietRestrictions,
+                careInstructions = request.careInstructions,
+                feedingTimes = feedingTimes
             )
             newPet.toResponse()
         }

@@ -2,6 +2,7 @@ package com.q4webcamp.features.pet.repository
 
 import com.q4webcamp.features.auth.repository.UsersTable
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.json.jsonb
 
 object PetsTable : Table("pets") {
     val id = integer("id").autoIncrement()
@@ -10,6 +11,8 @@ object PetsTable : Table("pets") {
     val type = varchar("type", 20)
     val breed = varchar("breed", 50).nullable()
     val dietRestrictions = text("diet_restrictions").nullable()
+    val careInstructions = text("care_instructions").nullable()
+    val feedingTimes = jsonb<String>("feeding_times", { it }, { it })
 
     override val primaryKey = PrimaryKey(id)
 }
