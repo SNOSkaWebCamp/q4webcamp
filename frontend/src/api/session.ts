@@ -3,6 +3,10 @@ import { currentUser, type AuthResponse, type UserResponse } from "./auth";
 
 const tokenKey = "zoocrm.accessToken";
 
+export function getAccessToken(): string | null {
+  return sessionStorage.getItem(tokenKey);
+}
+
 export const authSession = reactive({
   user: null as UserResponse | null,
   accountCreated: false,

@@ -2,6 +2,9 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import LoginView from "./views/LoginView.vue";
 import RegisterView from "./views/RegisterView.vue";
 import PasswordRecoveryView from "./views/PasswordRecoveryView.vue";
+import AccountView from "./views/AccountView.vue";
+import AdminTimelineView from "./views/AdminTimelineView.vue";
+import { authSession } from "./api/session";
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -10,6 +13,19 @@ export const router = createRouter({
     { path: "/login", name: "login", component: LoginView },
     { path: "/register", name: "register", component: RegisterView },
     { path: "/forgot-password", name: "forgot-password", component: PasswordRecoveryView },
+    { path: "/account", name: "account", component: AccountView, meta: { requiresAuth: true } },
+    { path: "/admin", redirect: "/admin/timeline" },
+    { path: "/admin/timeline", name: "admin-timeline", component: AdminTimelineView, meta: { requiresAuth: true, adminOnly: true } },
     { path: "/:pathMatch(.*)*", redirect: "/login" },
   ],
+});
+
+router.beforeEach((to) => {
+  const user = authSession.user;
+  if (to.meta.requiresAuth && !user) return "/login";
+  if (to.meta.adminOnly && user?.role !== "ADMIN") return user ? "/account" : "/login";
+  if (user && ["login", "register", "forgot-password"].includes(String(to.name))) {
+    return user.role === "ADMIN" ? "/admin/timeline" : "/account";
+  }
+  return true;
 });
