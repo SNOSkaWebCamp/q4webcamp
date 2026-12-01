@@ -17,6 +17,7 @@ function logout(): void {
         <RouterLink class="admin-brand" to="/admin/timeline">Логотип</RouterLink>
         <nav class="admin-nav" aria-label="Разделы администратора">
           <RouterLink to="/admin/timeline" active-class="is-active">Таймлайн</RouterLink>
+          <RouterLink to="/admin/dashboard" active-class="is-active">Дашборд</RouterLink>
         </nav>
         <button class="admin-user" type="button" @click="logout">
           <span>{{ authSession.user?.fullName || "Администратор" }}</span>

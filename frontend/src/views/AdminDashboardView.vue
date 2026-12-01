@@ -1,0 +1,496 @@
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import AdminShell from "../components/AdminShell.vue";
+import { getDashboard, type DashboardGuest, type DashboardResponse } from "../api/crm";
+
+type GuestFilter = "all" | "arrivals" | "departures" | "care";
+
+function todayString(): string {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+const selectedDate = ref(todayString());
+const selectedFilter = ref<GuestFilter>("all");
+const selectedBookingId = ref<number | null>(null);
+const dashboard = ref<DashboardResponse | null>(null);
+const loading = ref(false);
+const errorMessage = ref("");
+
+const guests = computed(() => dashboard.value?.guests ?? []);
+const careGuests = computed(() => guests.value.filter(hasCareInstructions));
+const visibleGuests = computed(() => {
+  if (selectedFilter.value === "arrivals") {
+    return guests.value.filter((guest) => guest.checkInDate === selectedDate.value);
+  }
+  if (selectedFilter.value === "departures") {
+    return guests.value.filter((guest) => guest.checkOutDate === selectedDate.value);
+  }
+  if (selectedFilter.value === "care") {
+    return careGuests.value;
+  }
+  return guests.value;
+});
+
+const selectedGuest = computed(() =>
+  visibleGuests.value.find((guest) => guest.bookingId === selectedBookingId.value) ?? visibleGuests.value[0] ?? null,
+);
+
+function hasCareInstructions(guest: DashboardGuest): boolean {
+  return Boolean(guest.careInstructions?.trim() || guest.dietRestrictions?.trim());
+}
+
+function petTypeLabel(type: DashboardGuest["petType"]): string {
+  return type === "DOG" ? "Собака" : "Кот";
+}
+
+function bookingStatus(guest: DashboardGuest): string {
+  if (guest.checkOutDate === selectedDate.value) return "Выезжает";
+  if (guest.bookingStatus === "CONFIRMED" && guest.checkInDate === selectedDate.value) return "Заезжает";
+  if (guest.bookingStatus === "CHECKED_IN") return "Заселён";
+  if (guest.bookingStatus === "CONFIRMED") return "Подтверждён";
+  return "Бронирование";
+}
+
+function statusClass(guest: DashboardGuest): string {
+  if (guest.checkOutDate === selectedDate.value) return "status--departure";
+  if (guest.bookingStatus === "CONFIRMED") return "status--arrival";
+  return "status--checked-in";
+}
+
+function formatDate(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("ru-RU", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(year, month - 1, day, 12));
+}
+
+async function loadDashboard(): Promise<void> {
+  loading.value = true;
+  errorMessage.value = "";
+  try {
+    dashboard.value = await getDashboard(selectedDate.value);
+    if (!dashboard.value.guests.some((guest) => guest.bookingId === selectedBookingId.value)) {
+      selectedBookingId.value = dashboard.value.guests[0]?.bookingId ?? null;
+    }
+  } catch (error) {
+    dashboard.value = null;
+    selectedBookingId.value = null;
+    errorMessage.value = error instanceof Error ? error.message : "Не удалось загрузить список постояльцев.";
+  } finally {
+    loading.value = false;
+  }
+}
+
+watch(selectedDate, () => {
+  selectedFilter.value = "all";
+  void loadDashboard();
+}, { immediate: true });
+
+function selectFilter(filter: GuestFilter): void {
+  selectedFilter.value = filter;
+  if (!visibleGuests.value.some((guest) => guest.bookingId === selectedBookingId.value)) {
+    selectedBookingId.value = visibleGuests.value[0]?.bookingId ?? null;
+  }
+}
+</script>
+
+<template>
+  <AdminShell>
+    <main class="dashboard-page">
+      <div class="page-heading">
+        <h1>Список постояльцев на день</h1>
+        <input v-model="selectedDate" type="date" aria-label="Дата дашборда">
+      </div>
+
+      <div class="filters" aria-label="Фильтр постояльцев">
+        <span class="section-label">Статус</span>
+        <button
+          type="button"
+          :class="{ selected: selectedFilter === 'all' }"
+          @click="selectFilter('all')"
+        >
+          Все питомцы · {{ dashboard?.summary.total ?? 0 }}
+        </button>
+        <button
+          type="button"
+          :class="{ selected: selectedFilter === 'arrivals' }"
+          @click="selectFilter('arrivals')"
+        >
+          Заезжают · {{ dashboard?.summary.arrivals ?? 0 }}
+        </button>
+        <button
+          type="button"
+          :class="{ selected: selectedFilter === 'departures' }"
+          @click="selectFilter('departures')"
+        >
+          Выезжают · {{ dashboard?.summary.departures ?? 0 }}
+        </button>
+        <button
+          type="button"
+          :class="{ selected: selectedFilter === 'care' }"
+          @click="selectFilter('care')"
+        >
+          Особый уход · {{ careGuests.length }}
+        </button>
+      </div>
+
+      <p v-if="errorMessage" class="error-message" role="alert">{{ errorMessage }}</p>
+
+      <div class="dashboard-columns">
+        <section class="guest-section" aria-label="Постояльцы">
+          <h2 class="section-label">Питомцы · {{ visibleGuests.length }}</h2>
+          <div class="guest-list">
+            <p v-if="loading" class="empty-state">Загружаем постояльцев…</p>
+            <p v-else-if="!visibleGuests.length" class="empty-state">На выбранную дату постояльцев нет.</p>
+            <button
+              v-for="guest in visibleGuests"
+              :key="guest.bookingId"
+              type="button"
+              :class="['guest-card', { active: guest.bookingId === selectedGuest?.bookingId }]"
+              @click="selectedBookingId = guest.bookingId"
+            >
+              <span class="guest-card__main">
+                <strong>{{ guest.petName }}</strong>
+                <small>{{ petTypeLabel(guest.petType) }} · {{ guest.boxName || "Бокс не назначен" }}</small>
+                <small>{{ formatDate(guest.checkInDate) }} — {{ formatDate(guest.checkOutDate) }}</small>
+              </span>
+              <span :class="['status', statusClass(guest)]">{{ bookingStatus(guest) }}</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="detail-section" aria-label="Информация о питомце">
+          <h2 class="section-label">Информация о питомце</h2>
+          <article v-if="selectedGuest" class="guest-detail">
+            <div class="detail-heading">
+              <div class="avatar">{{ selectedGuest.petName.slice(0, 1).toUpperCase() }}</div>
+              <div>
+                <h3>{{ selectedGuest.petName }}</h3>
+                <p>{{ petTypeLabel(selectedGuest.petType) }} · {{ selectedGuest.boxName || "Бокс не назначен" }}</p>
+              </div>
+              <span :class="['status', statusClass(selectedGuest)]">{{ bookingStatus(selectedGuest) }}</span>
+            </div>
+
+            <div class="detail-grid">
+              <div>
+                <span class="section-label">Даты пребывания</span>
+                <p>{{ formatDate(selectedGuest.checkInDate) }} — {{ formatDate(selectedGuest.checkOutDate) }}</p>
+              </div>
+              <div>
+                <span class="section-label">Хозяин питомца</span>
+                <p>{{ selectedGuest.ownerName }}</p>
+                <a :href="`tel:${selectedGuest.ownerPhone}`">{{ selectedGuest.ownerPhone }}</a>
+              </div>
+            </div>
+
+            <div class="note-block">
+              <h4>Комментарий владельца</h4>
+              <p>{{ selectedGuest.ownerComment || "Не заполнено." }}</p>
+            </div>
+
+            <div v-if="hasCareInstructions(selectedGuest)" class="care-note">
+              <h4>Особенности ухода</h4>
+              <p v-if="selectedGuest.dietRestrictions">Питание: {{ selectedGuest.dietRestrictions }}</p>
+              <p v-if="selectedGuest.careInstructions">Уход: {{ selectedGuest.careInstructions }}</p>
+            </div>
+          </article>
+          <div v-else class="guest-detail empty-detail">
+            <p v-if="loading">Загружаем данные…</p>
+            <p v-else>Выберите питомца из списка.</p>
+          </div>
+        </section>
+      </div>
+    </main>
+  </AdminShell>
+</template>
+
+<style scoped>
+.dashboard-page {
+  width: min(1192px, calc(100% - 64px));
+  margin: 0 auto;
+  padding: 44px 0 34px;
+}
+
+.page-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 32px;
+}
+
+.page-heading h1 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.page-heading input {
+  padding: 10px 12px;
+  border: 1px solid #dfe4ec;
+  border-radius: 8px;
+  color: #29364a;
+  background: #f6f7fa;
+  font: inherit;
+}
+
+.section-label {
+  color: #69758b;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.filters button {
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 7px;
+  color: #39465b;
+  background: #eef1f5;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.filters button.selected {
+  color: #fff;
+  background: #202a3a;
+}
+
+.dashboard-columns {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.2fr);
+  gap: 22px;
+}
+
+.guest-section,
+.detail-section {
+  min-width: 0;
+}
+
+.guest-section h2,
+.detail-section h2 {
+  margin: 0 0 10px;
+}
+
+.guest-list,
+.guest-detail {
+  overflow: auto;
+  min-height: 360px;
+  max-height: 620px;
+  padding: 10px;
+  border: 1px solid #dfe4ec;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.guest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.guest-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #e1e5eb;
+  border-radius: 8px;
+  color: #29364a;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.guest-card.active {
+  border-color: #3b6ff5;
+  background: #eef3ff;
+}
+
+.guest-card__main {
+  display: grid;
+  gap: 7px;
+}
+
+.guest-card__main strong {
+  font-size: 15px;
+}
+
+.guest-card__main small {
+  color: #68758b;
+  font-size: 12px;
+}
+
+.status {
+  flex-shrink: 0;
+  padding: 6px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.status--arrival {
+  color: #9a6200;
+  background: #fff4dc;
+}
+
+.status--departure {
+  color: #9a6200;
+  background: #fff4dc;
+}
+
+.status--checked-in {
+  color: #16764d;
+  background: #e8f5ee;
+}
+
+.detail-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #dfe4ec;
+}
+
+.avatar {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 10px;
+  color: #29364a;
+  background: #f3f5f8;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.detail-heading h3 {
+  margin: 0 0 5px;
+  font-size: 21px;
+}
+
+.detail-heading p {
+  margin: 0;
+  color: #68758b;
+  font-size: 12px;
+}
+
+.detail-heading .status {
+  margin-left: auto;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  padding: 18px 0;
+  border-bottom: 1px solid #dfe4ec;
+}
+
+.detail-grid p {
+  margin: 7px 0 4px;
+  color: #29364a;
+  font-size: 15px;
+}
+
+.detail-grid a {
+  color: #68758b;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.note-block,
+.care-note {
+  margin-top: 18px;
+}
+
+.note-block h4,
+.care-note h4 {
+  margin: 0 0 9px;
+  font-size: 14px;
+}
+
+.note-block p,
+.care-note p {
+  margin: 0;
+  padding: 14px;
+  border-radius: 8px;
+  color: #3d4a60;
+  background: #f6f7fa;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.care-note p + p {
+  margin-top: 8px;
+}
+
+.empty-state,
+.empty-detail {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  color: #718096;
+  font-size: 13px;
+}
+
+.error-message {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #a9322e;
+  background: #fff0ef;
+  font-size: 13px;
+}
+
+@media (max-width: 850px) {
+  .dashboard-page {
+    width: calc(100% - 36px);
+  }
+
+  .dashboard-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .dashboard-page {
+    width: calc(100% - 26px);
+    padding-top: 28px;
+  }
+
+  .page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    margin-bottom: 24px;
+  }
+
+  .page-heading h1 {
+    font-size: 22px;
+  }
+
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .guest-card {
+    flex-direction: column;
+  }
+}
+</style>
