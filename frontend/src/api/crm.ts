@@ -51,6 +51,17 @@ export interface DashboardResponse {
   guests: DashboardGuest[];
 }
 
+export interface DailyTask {
+  id: number;
+  bookingId: number;
+  title: string;
+  taskDate: string;
+  scheduledTime: string | null;
+  status: "PENDING" | "COMPLETED";
+  comment: string | null;
+  completedAt: string | null;
+}
+
 interface ApiError {
   message?: string;
 }
@@ -83,6 +94,39 @@ export async function getDashboard(date: string): Promise<DashboardResponse> {
   const data = await response.json().catch(() => ({})) as DashboardResponse & ApiError;
   if (!response.ok) {
     throw new Error(data.message || "Не удалось загрузить дашборд.");
+  }
+  return data;
+}
+
+export async function getTasks(date: string): Promise<DailyTask[]> {
+  const token = getAccessToken();
+  const response = await fetch(`/api/v1/tasks?date=${encodeURIComponent(date)}`, {
+    headers: {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  const data = await response.json().catch(() => ({})) as DailyTask[] & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось загрузить задачи.");
+  }
+  return data;
+}
+
+export async function toggleTask(id: number): Promise<DailyTask> {
+  const token = getAccessToken();
+  const response = await fetch(`/api/v1/tasks/${id}/toggle`, {
+    method: "PATCH",
+    headers: {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+
+  const data = await response.json().catch(() => ({})) as DailyTask & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось изменить статус задачи.");
   }
   return data;
 }

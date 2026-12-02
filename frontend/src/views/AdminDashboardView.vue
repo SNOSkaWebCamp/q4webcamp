@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import AdminShell from "../components/AdminShell.vue";
-import { getDashboard, type DashboardGuest, type DashboardResponse } from "../api/crm";
+import {
+  getDashboard,
+  getTasks,
+  toggleTask,
+  type DailyTask,
+  type DashboardGuest,
+  type DashboardResponse,
+} from "../api/crm";
 
 type GuestFilter = "all" | "arrivals" | "departures" | "care";
 
@@ -17,8 +24,12 @@ const selectedDate = ref(todayString());
 const selectedFilter = ref<GuestFilter>("all");
 const selectedBookingId = ref<number | null>(null);
 const dashboard = ref<DashboardResponse | null>(null);
+const tasks = ref<DailyTask[]>([]);
 const loading = ref(false);
+const tasksLoading = ref(false);
+const togglingTaskId = ref<number | null>(null);
 const errorMessage = ref("");
+const taskErrorMessage = ref("");
 
 const guests = computed(() => dashboard.value?.guests ?? []);
 const careGuests = computed(() => guests.value.filter(hasCareInstructions));
@@ -37,6 +48,9 @@ const visibleGuests = computed(() => {
 
 const selectedGuest = computed(() =>
   visibleGuests.value.find((guest) => guest.bookingId === selectedBookingId.value) ?? visibleGuests.value[0] ?? null,
+);
+const guestTasks = computed(() =>
+  tasks.value.filter((task) => task.bookingId === selectedGuest.value?.bookingId),
 );
 
 function hasCareInstructions(guest: DashboardGuest): boolean {
@@ -70,20 +84,62 @@ function formatDate(value: string): string {
   }).format(new Date(year, month - 1, day, 12));
 }
 
+function formatTime(value: string): string {
+  return new Intl.DateTimeFormat("ru-RU", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
 async function loadDashboard(): Promise<void> {
   loading.value = true;
+  tasksLoading.value = true;
   errorMessage.value = "";
-  try {
-    dashboard.value = await getDashboard(selectedDate.value);
+  taskErrorMessage.value = "";
+
+  const [dashboardResult, taskResult] = await Promise.allSettled([
+    getDashboard(selectedDate.value),
+    getTasks(selectedDate.value),
+  ]);
+
+  if (dashboardResult.status === "fulfilled") {
+    dashboard.value = dashboardResult.value;
     if (!dashboard.value.guests.some((guest) => guest.bookingId === selectedBookingId.value)) {
       selectedBookingId.value = dashboard.value.guests[0]?.bookingId ?? null;
     }
-  } catch (error) {
+  } else {
     dashboard.value = null;
     selectedBookingId.value = null;
-    errorMessage.value = error instanceof Error ? error.message : "Не удалось загрузить список постояльцев.";
+    errorMessage.value = dashboardResult.reason instanceof Error
+      ? dashboardResult.reason.message
+      : "Не удалось загрузить список постояльцев.";
+  }
+
+  if (taskResult.status === "fulfilled") {
+    tasks.value = taskResult.value;
+  } else {
+    tasks.value = [];
+    taskErrorMessage.value = taskResult.reason instanceof Error
+      ? taskResult.reason.message
+      : "Не удалось загрузить задачи.";
+  }
+
+  loading.value = false;
+  tasksLoading.value = false;
+}
+
+async function changeTaskStatus(task: DailyTask): Promise<void> {
+  if (togglingTaskId.value !== null) return;
+
+  togglingTaskId.value = task.id;
+  taskErrorMessage.value = "";
+  try {
+    const updatedTask = await toggleTask(task.id);
+    tasks.value = tasks.value.map((item) => item.id === updatedTask.id ? updatedTask : item);
+  } catch (error) {
+    taskErrorMessage.value = error instanceof Error ? error.message : "Не удалось изменить задачу.";
   } finally {
-    loading.value = false;
+    togglingTaskId.value = null;
   }
 }
 
@@ -199,6 +255,36 @@ function selectFilter(filter: GuestFilter): void {
               <p v-if="selectedGuest.dietRestrictions">Питание: {{ selectedGuest.dietRestrictions }}</p>
               <p v-if="selectedGuest.careInstructions">Уход: {{ selectedGuest.careInstructions }}</p>
             </div>
+
+            <section class="task-panel" aria-label="Задачи на день">
+              <header>
+                <h4>Задачи на день</h4>
+                <span>{{ formatDate(selectedDate) }}</span>
+              </header>
+              <p v-if="taskErrorMessage" class="task-error" role="alert">{{ taskErrorMessage }}</p>
+              <p v-if="tasksLoading" class="task-empty">Загружаем задачи…</p>
+              <p v-else-if="!guestTasks.length" class="task-empty">На этот день задач нет.</p>
+              <ul v-else class="task-list">
+                <li v-for="task in guestTasks" :key="task.id" :class="{ completed: task.status === 'COMPLETED' }">
+                  <label>
+                    <input
+                      type="checkbox"
+                      :checked="task.status === 'COMPLETED'"
+                      :disabled="togglingTaskId !== null"
+                      @change="changeTaskStatus(task)"
+                    >
+                    <span class="task-copy">
+                      <strong>{{ task.title }}</strong>
+                      <small v-if="task.scheduledTime">{{ task.scheduledTime }}</small>
+                      <small v-if="task.comment">{{ task.comment }}</small>
+                    </span>
+                  </label>
+                  <span class="task-status">
+                    {{ task.completedAt ? `Выполнено в ${formatTime(task.completedAt)}` : "Не выполнено" }}
+                  </span>
+                </li>
+              </ul>
+            </section>
           </article>
           <div v-else class="guest-detail empty-detail">
             <p v-if="loading">Загружаем данные…</p>
@@ -439,6 +525,93 @@ function selectFilter(filter: GuestFilter): void {
 
 .care-note p + p {
   margin-top: 8px;
+}
+
+.task-panel {
+  margin-top: 20px;
+  border-top: 1px solid #dfe4ec;
+}
+
+.task-panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+}
+
+.task-panel header h4 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.task-panel header span,
+.task-status {
+  color: #68758b;
+  font-size: 11px;
+}
+
+.task-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 0;
+  border-top: 1px solid #e4e8ee;
+}
+
+.task-list label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.task-list input {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  accent-color: #20815a;
+}
+
+.task-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.task-copy strong {
+  color: #29364a;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.task-copy small {
+  color: #68758b;
+  font-size: 11px;
+}
+
+.task-list li.completed .task-copy strong {
+  color: #768195;
+  text-decoration: line-through;
+}
+
+.task-empty,
+.task-error {
+  margin: 0;
+  padding: 12px 0;
+  color: #68758b;
+  font-size: 12px;
+}
+
+.task-error {
+  color: #a9322e;
 }
 
 .empty-state,
