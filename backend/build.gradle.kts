@@ -27,6 +27,7 @@ dependencies {
     implementation(ktorLibs.server.contentNegotiation)
     implementation(ktorLibs.server.core)
     implementation(ktorLibs.server.cors)
+    implementation(ktorLibs.server.rateLimit)
     implementation(ktorLibs.server.netty)
     implementation(libs.logback.classic)
 
@@ -57,20 +58,36 @@ tasks.test {
     useJUnitPlatform()
 }
 
-val jwtSecretFromEnvFile = rootProject.file("../.env")
-    .takeIf { it.isFile }
-    ?.useLines { lines -> lines.firstOrNull { it.startsWith("JWT_SECRET=") }?.substringAfter("=") }
-val configuredJwtSecret = providers.environmentVariable("JWT_SECRET").orNull ?: jwtSecretFromEnvFile
+val localEnvFile = rootProject.file("../.env")
+val localEnv = if (localEnvFile.isFile) {
+    localEnvFile.readLines()
+        .map(String::trim)
+        .filter { it.isNotEmpty() && !it.startsWith("#") && it.contains("=") }
+        .associate { line ->
+            val separator = line.indexOf('=')
+            line.substring(0, separator).trim() to line.substring(separator + 1).trim().trim('"', '\'')
+        }
+} else {
+    emptyMap()
+}
+val postgresDatabase = localEnv["POSTGRES_DB"] ?: "zoocrm_db"
+val postgresUser = localEnv["POSTGRES_USER"] ?: "zoocrm_admin"
+val postgresPort = localEnv["POSTGRES_PORT"] ?: "5433"
+val runtimeEnv = localEnv.toMutableMap().apply {
+    putIfAbsent("DB_JDBC_URL", "jdbc:postgresql://localhost:$postgresPort/$postgresDatabase")
+    putIfAbsent("DB_USERNAME", postgresUser)
+    localEnv["POSTGRES_PASSWORD"]?.let { putIfAbsent("DB_PASSWORD", it) }
+}
 
 tasks.withType<JavaExec>().configureEach {
-    if (!configuredJwtSecret.isNullOrBlank()) {
-        environment("JWT_SECRET", configuredJwtSecret)
+    runtimeEnv.forEach { (key, value) ->
+        if (System.getenv(key).isNullOrBlank()) environment(key, value)
     }
 }
 
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-    if (!configuredJwtSecret.isNullOrBlank()) {
-        environment("JWT_SECRET", configuredJwtSecret)
+    runtimeEnv.forEach { (key, value) ->
+        if (System.getenv(key).isNullOrBlank()) environment(key, value)
     }
 }
 

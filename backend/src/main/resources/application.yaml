@@ -1,6 +1,6 @@
 ktor:
   deployment:
-    port: 8080
+    port: "$PORT:8080"
   application:
     modules:
       - com.q4webcamp.database.DatabasesKt.configureDatabases
@@ -14,4 +14,4 @@ ktor:
 database:
   jdbcUrl: "$DB_JDBC_URL:jdbc:postgresql://localhost:5433/zoocrm_db"
   username: "$DB_USERNAME:zoocrm_admin"
-  password: "$DB_PASSWORD:7#2khu@kp~vwQ"
+  password: "$DB_PASSWORD"

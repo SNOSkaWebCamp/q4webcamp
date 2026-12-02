@@ -2,6 +2,7 @@ package com.q4webcamp
 
 import com.q4webcamp.features.auth.repository.ExposedUserRepository
 import com.q4webcamp.features.auth.repository.ExposedVerificationRepository
+import com.q4webcamp.features.auth.repository.ExposedRefreshTokenRepository
 import com.q4webcamp.features.auth.routing.authRoutes
 import com.q4webcamp.features.auth.security.JwtService
 import com.q4webcamp.features.auth.service.AuthService
@@ -32,7 +33,13 @@ fun Application.configureRouting() {
     val verificationRepository = ExposedVerificationRepository()
     val emailSender = SmtpEmailSender()
     val jwtService = JwtService()
-    val authService = AuthService(userRepository, verificationRepository, emailSender, jwtService)
+    val authService = AuthService(
+        userRepository,
+        verificationRepository,
+        emailSender,
+        jwtService,
+        ExposedRefreshTokenRepository()
+    )
 
     val boxRepository = ExposedBoxRepository()
     val boxService = BoxService(boxRepository)

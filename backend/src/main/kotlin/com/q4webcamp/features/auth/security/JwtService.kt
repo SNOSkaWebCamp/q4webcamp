@@ -6,6 +6,7 @@ import com.q4webcamp.JwtConfig
 import com.q4webcamp.features.auth.model.User
 import com.q4webcamp.features.auth.model.UserRole
 import java.util.Date
+import java.time.OffsetDateTime
 
 class JwtService(
     private val secret: String = JwtConfig.secret,
@@ -15,8 +16,7 @@ class JwtService(
     private val algorithm = Algorithm.HMAC256(secret)
 
     fun generateToken(user: User): String {
-        val validityDays = if (user.role == UserRole.ADMIN) 2L else 7L
-        val expiresAt = Date(System.currentTimeMillis() + validityDays * 24 * 60 * 60 * 1000)
+        val expiresAt = Date.from(OffsetDateTime.now().plusMinutes(30).toInstant())
 
         return JWT.create()
             .withIssuer(issuer)

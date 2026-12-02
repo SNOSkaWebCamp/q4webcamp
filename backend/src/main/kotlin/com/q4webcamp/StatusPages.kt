@@ -108,5 +108,12 @@ fun Application.configureStatusPages() {
                 )
             )
         }
+
+        status(HttpStatusCode.TooManyRequests) { call, _ ->
+            call.respond(
+                HttpStatusCode.TooManyRequests,
+                ErrorResponse("RATE_LIMITED", "Слишком много запросов. Повторите попытку позже")
+            )
+        }
     }
 }

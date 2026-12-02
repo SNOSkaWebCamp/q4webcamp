@@ -10,6 +10,7 @@ import com.q4webcamp.features.auth.dto.PasswordResetStartRequest
 import com.q4webcamp.features.auth.dto.PasswordResetVerifyRequest
 import com.q4webcamp.features.auth.dto.RegisterConfirmRequest
 import com.q4webcamp.features.auth.dto.RegisterStartRequest
+import com.q4webcamp.features.auth.dto.RefreshTokenRequest
 import com.q4webcamp.features.auth.dto.UserResponse
 import com.q4webcamp.features.auth.dto.toResponse
 import com.q4webcamp.features.auth.model.User
@@ -17,6 +18,7 @@ import com.q4webcamp.features.auth.model.UserRole
 import com.q4webcamp.features.auth.model.VerificationType
 import com.q4webcamp.features.auth.repository.UserRepository
 import com.q4webcamp.features.auth.repository.VerificationRepository
+import com.q4webcamp.features.auth.repository.RefreshTokenRepository
 import com.q4webcamp.features.auth.security.JwtService
 import com.q4webcamp.features.auth.security.PasswordHasher
 import io.ktor.http.HttpStatusCode
@@ -26,13 +28,18 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.OffsetDateTime
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.HexFormat
 import kotlin.random.Random
 
 class AuthService(
     private val userRepository: UserRepository,
     private val verificationRepository: VerificationRepository,
     private val emailSender: EmailSender,
-    private val jwtService: JwtService
+    private val jwtService: JwtService,
+    private val refreshTokenRepository: RefreshTokenRepository
 ) {
 
     suspend fun registerStart(request: RegisterStartRequest): MessageResponse {
@@ -150,8 +157,7 @@ class AuthService(
             )
         }
 
-        val token = jwtService.generateToken(newUser)
-        return AuthResponse(token, newUser.toResponse())
+        return createAuthResponse(newUser)
     }
 
     suspend fun login(request: LoginRequest): AuthResponse {
@@ -182,8 +188,39 @@ class AuthService(
             )
         }
 
-        val token = jwtService.generateToken(user)
-        return AuthResponse(token, user.toResponse())
+        return createAuthResponse(user)
+    }
+
+    suspend fun refresh(request: RefreshTokenRequest): AuthResponse {
+        val presentedToken = request.refreshToken.trim()
+        if (presentedToken.length !in 32..128) throw invalidRefreshToken()
+
+        val now = OffsetDateTime.now()
+        val replacementToken = createRefreshToken()
+        val user = DatabaseFactory.dbQuery {
+            val userId = refreshTokenRepository.rotate(
+                tokenHash = hashRefreshToken(presentedToken),
+                now = now,
+                newTokenHash = hashRefreshToken(replacementToken),
+                newExpiresAt = now.plusDays(30)
+            ) ?: throw invalidRefreshToken()
+            userRepository.findById(userId) ?: throw invalidRefreshToken()
+        }
+        if (!user.isActive) {
+            DatabaseFactory.dbQuery { refreshTokenRepository.revokeAllForUser(user.id, now) }
+            throw AppException(HttpStatusCode.Forbidden, "ACCOUNT_DISABLED", "Аккаунт заблокирован")
+        }
+        return AuthResponse(jwtService.generateToken(user), replacementToken, user.toResponse())
+    }
+
+    suspend fun logout(request: RefreshTokenRequest): MessageResponse {
+        val presentedToken = request.refreshToken.trim()
+        if (presentedToken.length in 32..128) {
+            DatabaseFactory.dbQuery {
+                refreshTokenRepository.revoke(hashRefreshToken(presentedToken), OffsetDateTime.now())
+            }
+        }
+        return MessageResponse("Сессия завершена")
     }
 
     suspend fun getCurrentUser(userId: Int): UserResponse {
@@ -239,7 +276,11 @@ class AuthService(
             throw AppException(HttpStatusCode.Conflict, "ALREADY_USED", "Код уже использован или истёк")
         }
         val updated = DatabaseFactory.dbQuery {
-            userRepository.updatePassword(email, PasswordHasher.hash(request.password))
+            val changed = userRepository.updatePassword(email, PasswordHasher.hash(request.password))
+            if (changed) {
+                userRepository.findByEmail(email)?.let { refreshTokenRepository.revokeAllForUser(it.id, OffsetDateTime.now()) }
+            }
+            changed
         }
         if (!updated) {
             throw AppException(HttpStatusCode.NotFound, "USER_NOT_FOUND", "Пользователь не найден")
@@ -258,4 +299,28 @@ class AuthService(
                 null
             }
         }
+
+    private suspend fun createAuthResponse(user: User): AuthResponse {
+        val refreshToken = createRefreshToken()
+        val now = OffsetDateTime.now()
+        DatabaseFactory.dbQuery {
+            refreshTokenRepository.create(user.id, hashRefreshToken(refreshToken), now.plusDays(30))
+        }
+        return AuthResponse(jwtService.generateToken(user), refreshToken, user.toResponse())
+    }
+
+    private fun createRefreshToken(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    }
+
+    private fun hashRefreshToken(token: String): String =
+        HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)))
+
+    private fun invalidRefreshToken() = AppException(
+        HttpStatusCode.Unauthorized,
+        "INVALID_REFRESH_TOKEN",
+        "Сессия истекла. Войдите снова"
+    )
 }
