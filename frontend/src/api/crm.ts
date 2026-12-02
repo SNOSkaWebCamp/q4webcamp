@@ -160,6 +160,21 @@ export async function getBookings(): Promise<BookingRecord[]> {
   return data;
 }
 
+export async function getBooking(id: number): Promise<BookingRecord> {
+  const token = getAccessToken();
+  const response = await fetch(`/api/v1/bookings/${id}`, {
+    headers: {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const data = await response.json().catch(() => ({})) as BookingRecord & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось загрузить бронирование.");
+  }
+  return data;
+}
+
 export async function getPets(): Promise<PetRecord[]> {
   const token = getAccessToken();
   const response = await fetch("/api/v1/pets", {
@@ -175,6 +190,21 @@ export async function getPets(): Promise<PetRecord[]> {
   return data;
 }
 
+export async function getPet(id: number): Promise<PetRecord> {
+  const token = getAccessToken();
+  const response = await fetch(`/api/v1/pets/${id}`, {
+    headers: {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const data = await response.json().catch(() => ({})) as PetRecord & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось загрузить данные питомца.");
+  }
+  return data;
+}
+
 export async function getBoxes(): Promise<BoxRecord[]> {
   const token = getAccessToken();
   const response = await fetch("/api/v1/boxes?onlyActive=false", {
@@ -186,6 +216,21 @@ export async function getBoxes(): Promise<BoxRecord[]> {
   const data = await response.json().catch(() => ({})) as BoxRecord[] & ApiError;
   if (!response.ok) {
     throw new Error(data.message || "Не удалось загрузить список боксов.");
+  }
+  return data;
+}
+
+export async function getBox(id: number): Promise<BoxRecord> {
+  const token = getAccessToken();
+  const response = await fetch(`/api/v1/boxes/${id}`, {
+    headers: {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const data = await response.json().catch(() => ({})) as BoxRecord & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось загрузить данные бокса.");
   }
   return data;
 }

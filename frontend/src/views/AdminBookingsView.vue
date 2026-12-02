@@ -167,7 +167,7 @@ onMounted(() => void loadBookings());
             </thead>
             <tbody>
               <tr v-for="booking in filteredBookings" :key="booking.id">
-                <td class="booking-id">#{{ booking.id }}</td>
+                <td class="booking-id"><RouterLink :to="`/admin/bookings/${booking.id}`">#{{ booking.id }}</RouterLink></td>
                 <td>
                   <strong>{{ petById.get(booking.petId)?.name || `Питомец #${booking.petId}` }}</strong>
                   <small v-if="petById.get(booking.petId)">
@@ -279,6 +279,8 @@ td strong, td small { display: block; }
 td strong { color: #29364a; font-size: 13px; }
 td small { margin-top: 4px; color: #748096; font-size: 11px; }
 .booking-id { color: #748096; white-space: nowrap; }
+.booking-id a { color: #315fc9; font-weight: 700; text-decoration: none; }
+.booking-id a:hover { text-decoration: underline; }
 .booking-comment { min-width: 160px; max-width: 260px; white-space: pre-wrap; }
 .muted { color: #8792a4; }
 .booking-status { display: inline-block; padding: 5px 8px; border-radius: 6px; font-size: 11px; white-space: nowrap; }
