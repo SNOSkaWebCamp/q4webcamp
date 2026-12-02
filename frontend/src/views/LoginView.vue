@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import { useRouter } from "vue-router";
 import { RouterLink } from "vue-router";
 import AuthShell from "../components/AuthShell.vue";
 import AuthField from "../components/AuthField.vue";
@@ -7,6 +8,7 @@ import { login } from "../api/auth";
 import { establishSession } from "../api/session";
 
 const email = ref("");
+const router = useRouter();
 const password = ref("");
 const busy = ref(false);
 const errorMessage = ref("");
@@ -15,7 +17,9 @@ async function submit(): Promise<void> {
   errorMessage.value = "";
   busy.value = true;
   try {
-    establishSession(await login(email.value, password.value));
+    const result = await login(email.value, password.value);
+    establishSession(result);
+    await router.replace(result.user.role === "ADMIN" ? "/admin/timeline" : "/account");
   } catch {
     errorMessage.value = "Неверная почта или пароль";
   } finally {

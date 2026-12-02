@@ -13,5 +13,7 @@ data class Pet(
     val name: String,
     val type: PetType,
     val breed: String? = null,
-    val dietRestrictions: String? = null
+    val dietRestrictions: String? = null,
+    val careInstructions: String? = null,
+    val feedingTimes: List<String> = emptyList()
 )
