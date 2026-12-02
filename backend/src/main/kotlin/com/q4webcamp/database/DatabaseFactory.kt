@@ -21,11 +21,18 @@ object DatabaseFactory {
     fun init(config: ApplicationConfig) {
         check(dataSource == null) { "DatabaseFactory is already initialized" }
 
+        val jdbcUrl = config.property("database.jdbcUrl").getString().trim()
+        val username = config.property("database.username").getString().trim()
+        val password = config.property("database.password").getString()
+        require(jdbcUrl.startsWith("jdbc:postgresql://")) { "DB_JDBC_URL must use PostgreSQL" }
+        require(username.isNotBlank()) { "DB_USERNAME is required" }
+        require(password.isNotBlank() && password != "\$DB_PASSWORD") { "DB_PASSWORD is required" }
+
         val hikariConfig = HikariConfig().apply {
             driverClassName = "org.postgresql.Driver"
-            jdbcUrl = config.property("database.jdbcUrl").getString()
-            username = config.property("database.username").getString()
-            password = config.property("database.password").getString()
+            this.jdbcUrl = jdbcUrl
+            this.username = username
+            this.password = password
             maximumPoolSize = 5
             minimumIdle = 1
             connectionTimeout = 5_000
