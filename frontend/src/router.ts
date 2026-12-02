@@ -5,6 +5,7 @@ import PasswordRecoveryView from "./views/PasswordRecoveryView.vue";
 import AccountView from "./views/AccountView.vue";
 import AdminDashboardView from "./views/AdminDashboardView.vue";
 import AdminTimelineView from "./views/AdminTimelineView.vue";
+import AdminBookingsView from "./views/AdminBookingsView.vue";
 import { authSession } from "./api/session";
 
 export const router = createRouter({
@@ -17,6 +18,7 @@ export const router = createRouter({
     { path: "/account", name: "account", component: AccountView, meta: { requiresAuth: true } },
     { path: "/admin", redirect: "/admin/timeline" },
     { path: "/admin/dashboard", name: "admin-dashboard", component: AdminDashboardView, meta: { requiresAuth: true, adminOnly: true } },
+    { path: "/admin/bookings", name: "admin-bookings", component: AdminBookingsView, meta: { requiresAuth: true, adminOnly: true } },
     { path: "/admin/timeline", name: "admin-timeline", component: AdminTimelineView, meta: { requiresAuth: true, adminOnly: true } },
     { path: "/:pathMatch(.*)*", redirect: "/login" },
   ],

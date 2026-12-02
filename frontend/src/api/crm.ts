@@ -51,6 +51,36 @@ export interface DashboardResponse {
   guests: DashboardGuest[];
 }
 
+export interface BookingRecord {
+  id: number;
+  petId: number;
+  boxId: number | null;
+  checkInDate: string;
+  checkOutDate: string;
+  status: BookingStatus;
+  createdAt: string;
+  ownerComment: string | null;
+}
+
+export interface PetRecord {
+  id: number;
+  ownerId: number;
+  name: string;
+  type: PetType;
+  breed: string | null;
+  dietRestrictions: string | null;
+  careInstructions: string | null;
+  feedingTimes: string[];
+}
+
+export interface BoxRecord {
+  id: number;
+  name: string;
+  size: "S" | "M" | "L";
+  boxType: PetType;
+  isActive: boolean;
+}
+
 export interface DailyTask {
   id: number;
   bookingId: number;
@@ -111,6 +141,51 @@ export async function getDashboard(date: string): Promise<DashboardResponse> {
   const data = await response.json().catch(() => ({})) as DashboardResponse & ApiError;
   if (!response.ok) {
     throw new Error(data.message || "Не удалось загрузить дашборд.");
+  }
+  return data;
+}
+
+export async function getBookings(): Promise<BookingRecord[]> {
+  const token = getAccessToken();
+  const response = await fetch("/api/v1/bookings", {
+    headers: {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const data = await response.json().catch(() => ({})) as BookingRecord[] & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось загрузить список заявок.");
+  }
+  return data;
+}
+
+export async function getPets(): Promise<PetRecord[]> {
+  const token = getAccessToken();
+  const response = await fetch("/api/v1/pets", {
+    headers: {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const data = await response.json().catch(() => ({})) as PetRecord[] & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось загрузить список питомцев.");
+  }
+  return data;
+}
+
+export async function getBoxes(): Promise<BoxRecord[]> {
+  const token = getAccessToken();
+  const response = await fetch("/api/v1/boxes?onlyActive=false", {
+    headers: {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const data = await response.json().catch(() => ({})) as BoxRecord[] & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось загрузить список боксов.");
   }
   return data;
 }
