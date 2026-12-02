@@ -14,6 +14,7 @@ export interface TimelineBox {
   id: number;
   name: string;
   size: "S" | "M" | "L";
+  boxType: PetType;
   isActive: boolean;
   bookings: TimelineBooking[];
 }
@@ -231,6 +232,28 @@ export async function getBox(id: number): Promise<BoxRecord> {
   const data = await response.json().catch(() => ({})) as BoxRecord & ApiError;
   if (!response.ok) {
     throw new Error(data.message || "Не удалось загрузить данные бокса.");
+  }
+  return data;
+}
+
+export async function updateBookingStatus(
+  id: number,
+  status: BookingStatus,
+  boxId?: number,
+): Promise<BookingRecord> {
+  const token = getAccessToken();
+  const response = await fetch(`/api/v1/bookings/${id}/status`, {
+    method: "PATCH",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ status, ...(boxId === undefined ? {} : { boxId }) }),
+  });
+  const data = await response.json().catch(() => ({})) as BookingRecord & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось изменить статус брони.");
   }
   return data;
 }

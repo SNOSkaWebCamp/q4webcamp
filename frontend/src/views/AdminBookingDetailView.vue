@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import AdminShell from "../components/AdminShell.vue";
-import { getBooking, getBox, getDashboard, getPet, type BookingRecord, type BookingStatus, type BoxRecord, type DashboardGuest, type PetRecord } from "../api/crm";
+import { getBooking, getBox, getDashboard, getPet, getTimeline, updateBookingStatus, type BookingRecord, type BookingStatus, type BoxRecord, type DashboardGuest, type PetRecord, type TimelineBox } from "../api/crm";
 
 const route = useRoute();
 const booking = ref<BookingRecord | null>(null);
@@ -11,6 +11,45 @@ const box = ref<BoxRecord | null>(null);
 const ownerDetails = ref<DashboardGuest | null>(null);
 const loading = ref(false);
 const errorMessage = ref("");
+const actionError = ref("");
+const actionMessage = ref("");
+const savingStatus = ref(false);
+const timelineLoading = ref(false);
+const availabilityError = ref("");
+const timelineBoxes = ref<TimelineBox[]>([]);
+const selectedBoxId = ref("");
+const cancelConfirmationOpen = ref(false);
+
+const suitableBoxes = computed(() => timelineBoxes.value.filter((candidate) =>
+  candidate.isActive && candidate.boxType === pet.value?.type,
+));
+const freeBoxCount = computed(() => suitableBoxes.value.filter((candidate) => !isBoxBusy(candidate)).length);
+
+function previousDate(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day - 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function isBoxBusy(candidate: TimelineBox): boolean {
+  return candidate.bookings.some((item) => item.id !== booking.value?.id && item.status !== "CANCELLED");
+}
+
+async function loadAvailability(): Promise<void> {
+  if (!booking.value || !pet.value || booking.value.status !== "PENDING") return;
+  timelineLoading.value = true;
+  availabilityError.value = "";
+  selectedBoxId.value = "";
+  try {
+    const timeline = await getTimeline(booking.value.checkInDate, previousDate(booking.value.checkOutDate));
+    timelineBoxes.value = timeline.boxes;
+  } catch (error) {
+    timelineBoxes.value = [];
+    availabilityError.value = error instanceof Error ? error.message : "Не удалось проверить занятость боксов.";
+  } finally {
+    timelineLoading.value = false;
+  }
+}
 
 async function loadBooking(): Promise<void> {
   const bookingId = Number(route.params.id);
@@ -21,6 +60,10 @@ async function loadBooking(): Promise<void> {
 
   loading.value = true;
   errorMessage.value = "";
+  actionError.value = "";
+  actionMessage.value = "";
+  timelineBoxes.value = [];
+  availabilityError.value = "";
   try {
     const loadedBooking = await getBooking(bookingId);
     booking.value = loadedBooking;
@@ -40,10 +83,80 @@ async function loadBooking(): Promise<void> {
     } else {
       ownerDetails.value = null;
     }
+    if (loadedBooking.status === "PENDING") await loadAvailability();
+    else selectedBoxId.value = "";
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : "Не удалось загрузить бронь.";
   } finally {
     loading.value = false;
+  }
+}
+
+function actionErrorText(error: unknown): string {
+  const message = error instanceof Error ? error.message : "Не удалось изменить бронь.";
+  if (/BOOKING_STATUS_CHANGED|INVALID_STATUS_TRANSITION/i.test(message)) {
+    return "Статус брони уже изменился. Обновите карточку и повторите действие.";
+  }
+  if (/BOX_TYPE_MISMATCH/i.test(message)) return "Выбранный бокс не подходит этому питомцу.";
+  if (/BOX_INACTIVE/i.test(message)) return "Этот бокс отключён. Выберите другой.";
+  if (/BOX_NOT_FOUND/i.test(message)) return "Бокс больше не найден. Обновите список боксов.";
+  if (/занят|занято|конфликт|overlap|occupied/i.test(message)) return "Бокс занят на выбранные даты. Выберите другой бокс.";
+  return message;
+}
+
+async function confirmBooking(): Promise<void> {
+  if (!booking.value || booking.value.status !== "PENDING" || savingStatus.value) return;
+  const candidate = suitableBoxes.value.find((item) => item.id === Number(selectedBoxId.value));
+  if (!candidate) {
+    actionError.value = "Выберите свободный подходящий бокс.";
+    return;
+  }
+  if (isBoxBusy(candidate)) {
+    actionError.value = "Бокс уже занят на даты проживания. Обновите список и выберите другой.";
+    await loadAvailability();
+    return;
+  }
+
+  savingStatus.value = true;
+  actionError.value = "";
+  actionMessage.value = "";
+  try {
+    const updated = await updateBookingStatus(booking.value.id, "CONFIRMED", candidate.id);
+    booking.value = updated;
+    box.value = {
+      id: candidate.id,
+      name: candidate.name,
+      size: candidate.size,
+      boxType: candidate.boxType,
+      isActive: candidate.isActive,
+    };
+    timelineBoxes.value = [];
+    actionMessage.value = "Бронь подтверждена, бокс назначен.";
+  } catch (error) {
+    actionError.value = actionErrorText(error);
+    if (/BOOKING_STATUS_CHANGED|занят|конфликт|overlap|occupied/i.test(error instanceof Error ? error.message : "")) {
+      await loadAvailability();
+    }
+  } finally {
+    savingStatus.value = false;
+  }
+}
+
+async function cancelBooking(): Promise<void> {
+  if (!booking.value || booking.value.status !== "PENDING" || savingStatus.value) return;
+  savingStatus.value = true;
+  actionError.value = "";
+  actionMessage.value = "";
+  try {
+    booking.value = await updateBookingStatus(booking.value.id, "CANCELLED");
+    box.value = null;
+    timelineBoxes.value = [];
+    cancelConfirmationOpen.value = false;
+    actionMessage.value = "Заявка отменена.";
+  } catch (error) {
+    actionError.value = actionErrorText(error);
+  } finally {
+    savingStatus.value = false;
   }
 }
 
@@ -72,7 +185,7 @@ function formatDate(value: string): string {
     .format(new Date(year, month - 1, day, 12));
 }
 
-onMounted(() => void loadBooking());
+watch(() => route.params.id, () => void loadBooking(), { immediate: true });
 </script>
 
 <template>
@@ -94,6 +207,7 @@ onMounted(() => void loadBooking());
           </div>
           <span :class="['booking-status', statusClass(booking.status)]">{{ statusLabel(booking.status) }}</span>
         </header>
+        <p v-if="actionMessage" class="action-success" role="status">{{ actionMessage }}</p>
 
         <article class="detail-card">
           <section class="detail-section detail-section--pet">
@@ -132,7 +246,46 @@ onMounted(() => void loadBooking());
             <span class="field-label">Пожелания владельца</span>
             <p>{{ booking.ownerComment || "Не заполнено." }}</p>
           </section>
-          <p class="read-only-note">Карточка доступна только для просмотра.</p>
+          <section v-if="booking.status === 'PENDING'" class="pending-actions" aria-label="Действия по новой заявке">
+            <h2>Решение по заявке</h2>
+            <p class="action-description">Для подтверждения выберите активный свободный бокс подходящего типа на весь период проживания.</p>
+            <div class="box-picker">
+              <label for="confirmation-box">Бокс для питомца</label>
+              <select id="confirmation-box" v-model="selectedBoxId" :disabled="timelineLoading || savingStatus || Boolean(availabilityError)">
+                <option value="">Выберите бокс</option>
+                <option v-for="candidate in suitableBoxes" :key="candidate.id" :value="String(candidate.id)" :disabled="isBoxBusy(candidate)">
+                  {{ candidate.name }} · {{ candidate.size }}{{ isBoxBusy(candidate) ? " · занят на эти даты" : " · свободен" }}
+                </option>
+              </select>
+              <button type="button" class="text-action" :disabled="timelineLoading || savingStatus" @click="loadAvailability">
+                {{ timelineLoading ? "Проверяем…" : "Проверить занятость" }}
+              </button>
+            </div>
+            <p v-if="availabilityError" class="action-error" role="alert">{{ availabilityError }}</p>
+            <p v-else-if="!timelineLoading && suitableBoxes.length === 0" class="action-hint">
+              Нет активных боксов, подходящих этому питомцу.
+            </p>
+            <p v-else-if="!timelineLoading && freeBoxCount === 0" class="action-hint">
+              Все подходящие боксы заняты на даты проживания.
+            </p>
+            <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
+            <div v-if="cancelConfirmationOpen" class="cancel-confirmation" role="group" aria-label="Подтверждение отмены заявки">
+              <span>Отменить эту заявку? Отменённую бронь нельзя восстановить.</span>
+              <button type="button" class="danger-button" :disabled="savingStatus" @click="cancelBooking">
+                {{ savingStatus ? "Отменяем…" : "Да, отменить" }}
+              </button>
+              <button type="button" class="secondary-button" :disabled="savingStatus" @click="cancelConfirmationOpen = false">Оставить заявку</button>
+            </div>
+            <div v-else class="pending-actions__buttons">
+              <button type="button" class="danger-button danger-button--quiet" :disabled="savingStatus" @click="cancelConfirmationOpen = true">
+                Отменить заявку
+              </button>
+              <button type="button" class="primary-button" :disabled="savingStatus || timelineLoading || Boolean(availabilityError) || !selectedBoxId || !suitableBoxes.some((candidate) => candidate.id === Number(selectedBoxId) && !isBoxBusy(candidate))" @click="confirmBooking">
+                {{ savingStatus ? "Подтверждаем…" : "Подтвердить бронь" }}
+              </button>
+            </div>
+          </section>
+          <p v-else class="read-only-note">Карточка доступна только для просмотра.</p>
         </article>
       </template>
     </main>
@@ -144,6 +297,7 @@ onMounted(() => void loadBooking());
 .back-link { display: inline-block; margin-bottom: 24px; color: #315fc9; font-size: 13px; text-decoration: none; }
 .back-link:hover { text-decoration: underline; }
 .detail-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; }
+.detail-heading + .action-success { margin: -8px 0 16px; }
 .eyebrow { margin: 0 0 6px; color: #748096; font-size: 11px; font-weight: 700; text-transform: uppercase; }
 h1 { margin: 0; font-size: 28px; }
 .booking-status { display: inline-block; padding: 7px 10px; border-radius: 6px; font-size: 12px; white-space: nowrap; }
@@ -165,9 +319,31 @@ h1 { margin: 0; font-size: 28px; }
 .detail-section small { color: #8792a4; font-size: 11px; line-height: 1.45; }
 .comment-section { padding: 20px 22px; border-top: 1px solid #e8ebf0; }
 .comment-section p { margin: 9px 0 0; padding: 13px; border-radius: 8px; color: #3d4a60; background: #f6f7fa; font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
+.pending-actions { padding: 22px; border-top: 1px solid #e8ebf0; }
+.pending-actions h2 { margin: 0 0 7px; font-size: 16px; }
+.action-description { margin: 0 0 16px; color: #748096; font-size: 12px; line-height: 1.5; }
+.box-picker { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.box-picker label { display: grid; min-width: min(100%, 300px); gap: 6px; color: #69758b; font-size: 11px; font-weight: 700; }
+.box-picker select { height: 40px; padding: 8px 10px; border: 1px solid #dfe4ec; border-radius: 7px; color: #29364a; background: #fff; font: inherit; font-size: 13px; }
+.box-picker select:disabled { background: #f4f6f8; }
+.text-action { padding: 8px 0; border: 0; color: #315fc9; background: transparent; font: inherit; font-size: 12px; cursor: pointer; }
+.text-action:disabled { opacity: 0.6; cursor: wait; }
+.action-hint,.action-error,.action-success { margin: 12px 0 0; font-size: 12px; line-height: 1.5; }
+.action-hint { color: #748096; }
+.action-error { color: #a9322e; }
+.action-success { color: #16764d; }
+.pending-actions__buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; margin-top: 18px; }
+.primary-button,.secondary-button,.danger-button { min-height: 38px; padding: 8px 13px; border: 0; border-radius: 7px; font: inherit; font-size: 12px; cursor: pointer; }
+.primary-button { color: #fff; background: #202a3a; }
+.secondary-button { color: #39465b; background: #eef1f5; }
+.danger-button { color: #fff; background: #b43a35; }
+.danger-button--quiet { color: #a9322e; background: #fff0ef; }
+.primary-button:disabled,.secondary-button:disabled,.danger-button:disabled { opacity: 0.55; cursor: not-allowed; }
+.cancel-confirmation { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 18px; padding: 12px; border: 1px solid #f1d0ce; border-radius: 8px; background: #fff8f7; }
+.cancel-confirmation span { flex: 1 1 100%; color: #74302c; font-size: 12px; }
 .read-only-note { margin: 0; padding: 13px 22px; border-top: 1px solid #e8ebf0; color: #748096; background: #fbfcfd; font-size: 11px; }
 .detail-state { padding: 48px 16px; color: #748096; text-align: center; font-size: 13px; }
 .detail-error { padding: 18px; border-radius: 9px; color: #a9322e; background: #fff0ef; font-size: 13px; }
 .detail-error button { border: 0; padding: 0; color: inherit; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; }
-@media (max-width: 600px) { .booking-detail-page { width: calc(100% - 28px); padding-top: 28px; } h1 { font-size: 23px; } .detail-grid { grid-template-columns: 1fr; gap: 18px; padding: 20px 16px; } .detail-section--pet,.comment-section { padding-right: 16px; padding-left: 16px; } .read-only-note { padding-right: 16px; padding-left: 16px; } }
+@media (max-width: 600px) { .booking-detail-page { width: calc(100% - 28px); padding-top: 28px; } h1 { font-size: 23px; } .detail-grid { grid-template-columns: 1fr; gap: 18px; padding: 20px 16px; } .detail-section--pet,.comment-section,.pending-actions { padding-right: 16px; padding-left: 16px; } .read-only-note { padding-right: 16px; padding-left: 16px; } .box-picker { align-items: stretch; flex-direction: column; } .box-picker select { width: 100%; } .pending-actions__buttons > button { flex: 1 1 100%; } }
 </style>
