@@ -203,28 +203,7 @@ class BookingService(
         } ?: throw notFound()
 
     private fun validateTransition(from: BookingStatus, to: BookingStatus, role: UserRole) {
-        val isAllowed = when (from) {
-            BookingStatus.PENDING -> when (to) {
-                BookingStatus.CANCELLED -> true
-                BookingStatus.CONFIRMED -> role == UserRole.ADMIN
-                else -> false
-            }
-            BookingStatus.CONFIRMED -> role == UserRole.ADMIN && to in setOf(
-                BookingStatus.CHECKED_IN,
-                BookingStatus.CANCELLED,
-                BookingStatus.PENDING
-            )
-            BookingStatus.CHECKED_IN -> role == UserRole.ADMIN && to in setOf(
-                BookingStatus.CHECKED_OUT,
-                BookingStatus.CONFIRMED
-            )
-            BookingStatus.CHECKED_OUT -> role == UserRole.ADMIN && to in setOf(
-                BookingStatus.CHECKED_IN,
-                BookingStatus.CANCELLED
-            )
-            BookingStatus.CANCELLED -> false
-        }
-        if (!isAllowed) {
+        if (!isAllowedBookingTransition(from, to, role)) {
             throw AppException(HttpStatusCode.Conflict, "INVALID_STATUS_TRANSITION", "Недопустимый переход статуса бронирования")
         }
     }
@@ -240,4 +219,23 @@ class BookingService(
         "BOOKING_NOT_FOUND",
         "Бронирование не найдено"
     )
+}
+
+internal fun isAllowedBookingTransition(from: BookingStatus, to: BookingStatus, role: UserRole): Boolean = when (from) {
+    BookingStatus.PENDING -> to == BookingStatus.CANCELLED ||
+        (to == BookingStatus.CONFIRMED && role == UserRole.ADMIN)
+    BookingStatus.CONFIRMED -> role == UserRole.ADMIN && to in setOf(
+        BookingStatus.CHECKED_IN,
+        BookingStatus.CANCELLED,
+        BookingStatus.PENDING
+    )
+    BookingStatus.CHECKED_IN -> role == UserRole.ADMIN && to in setOf(
+        BookingStatus.CHECKED_OUT,
+        BookingStatus.CONFIRMED
+    )
+    BookingStatus.CHECKED_OUT -> role == UserRole.ADMIN && to in setOf(
+        BookingStatus.CHECKED_IN,
+        BookingStatus.CANCELLED
+    )
+    BookingStatus.CANCELLED -> false
 }
