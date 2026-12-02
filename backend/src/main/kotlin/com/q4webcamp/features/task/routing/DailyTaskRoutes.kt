@@ -23,6 +23,18 @@ import io.ktor.server.routing.route
 fun Route.dailyTaskRoutes(service: DailyTaskService) {
     authenticate("auth-jwt") {
         route("/api/v1/tasks") {
+            get("/report") {
+                call.requireRole(UserRole.OWNER)
+                val petId = call.request.queryParameters["petId"]?.toIntOrNull()
+                    ?: throw AppException(HttpStatusCode.BadRequest, "INVALID_PET_ID", "Некорректный ID питомца")
+                val report = service.getCareReport(
+                    ownerId = call.getUserId(),
+                    petId = petId,
+                    fromValue = call.request.queryParameters["from"],
+                    toValue = call.request.queryParameters["to"]
+                )
+                call.respond(HttpStatusCode.OK, report)
+            }
             get {
                 call.requireRole(UserRole.ADMIN, UserRole.OWNER)
                 call.respond(HttpStatusCode.OK, service.getTasks(

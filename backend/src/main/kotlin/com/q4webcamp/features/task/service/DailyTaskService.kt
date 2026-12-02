@@ -9,8 +9,10 @@ import com.q4webcamp.features.booking.repository.BookingRepository
 import com.q4webcamp.features.pet.model.Pet
 import com.q4webcamp.features.pet.repository.PetRepository
 import com.q4webcamp.features.task.dto.CreateDailyTaskRequest
+import com.q4webcamp.features.task.dto.CareReportResponse
 import com.q4webcamp.features.task.dto.DailyTaskResponse
 import com.q4webcamp.features.task.dto.UpdateDailyTaskRequest
+import com.q4webcamp.features.task.dto.toCareReportResponse
 import com.q4webcamp.features.task.dto.toResponse
 import com.q4webcamp.features.task.model.DailyTaskStatus
 import com.q4webcamp.features.task.repository.DailyTaskRepository
@@ -18,6 +20,7 @@ import io.ktor.http.HttpStatusCode
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
 import java.time.format.DateTimeParseException
 
 class DailyTaskService(
@@ -41,6 +44,53 @@ class DailyTaskService(
                 val pet = petsById[booking.petId] ?: return@mapNotNull null
                 task.toResponse(pet.id, pet.name)
             }
+        }
+    }
+
+    suspend fun getCareReport(
+        ownerId: Int,
+        petId: Int,
+        fromValue: String?,
+        toValue: String?
+    ): CareReportResponse {
+        val from = parseDate(fromValue)
+        val to = parseDate(toValue)
+        if (to.isBefore(from)) {
+            throw AppException(HttpStatusCode.BadRequest, "INVALID_DATE_RANGE", "Дата окончания должна быть не раньше даты начала")
+        }
+        if (ChronoUnit.DAYS.between(from, to) > 30) {
+            throw AppException(HttpStatusCode.BadRequest, "REPORT_RANGE_TOO_LARGE", "Отчёт можно запросить максимум за 31 день")
+        }
+
+        return DatabaseFactory.dbQuery {
+            val pet = petRepository.findById(petId)
+            if (pet == null || pet.ownerId != ownerId) {
+                throw AppException(HttpStatusCode.NotFound, "PET_NOT_FOUND", "Питомец не найден")
+            }
+
+            val bookingIds = bookingRepository.findAll()
+                .filter { booking ->
+                    booking.petId == petId &&
+                        booking.status != BookingStatus.CANCELLED &&
+                        !booking.checkInDate.isAfter(to) &&
+                        booking.checkOutDate.isAfter(from)
+                }
+                .map { it.id }
+                .toSet()
+
+            val dayCount = ChronoUnit.DAYS.between(from, to).toInt() + 1
+            val tasks = (0 until dayCount)
+                .flatMap { offset -> taskRepository.findByDate(from.plusDays(offset.toLong())) }
+                .filter { it.bookingId in bookingIds }
+                .sortedWith(compareBy({ it.taskDate }, { it.scheduledTime ?: LocalTime.MIN }, { it.id }))
+
+            CareReportResponse(
+                petId = pet.id,
+                petName = pet.name,
+                from = from.toString(),
+                to = to.toString(),
+                tasks = tasks.map { it.toCareReportResponse() }
+            )
         }
     }
 
