@@ -20,6 +20,11 @@ class ExposedDailyTaskRepository : DailyTaskRepository {
         .where { DailyTasksTable.taskDate eq date }
         .map(::toDailyTask)
 
+    override fun findByBooking(bookingId: Int): List<DailyTask> = DailyTasksTable
+        .selectAll()
+        .where { DailyTasksTable.bookingId eq bookingId }
+        .map(::toDailyTask)
+
     override fun findById(id: Int): DailyTask? = DailyTasksTable
         .selectAll()
         .where { DailyTasksTable.id eq id }

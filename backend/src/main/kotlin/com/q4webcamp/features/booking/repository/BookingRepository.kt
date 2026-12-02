@@ -8,7 +8,7 @@ interface BookingRepository {
     fun findAll(): List<Booking>
     fun findOverlapping(from: LocalDate, to: LocalDate): List<Booking>
     fun findById(id: Int): Booking?
-    fun create(petId: Int, checkInDate: LocalDate, checkOutDate: LocalDate): Booking
+    fun create(petId: Int, checkInDate: LocalDate, checkOutDate: LocalDate, ownerComment: String?): Booking
     fun updateStatus(
         id: Int,
         expectedStatus: BookingStatus,

@@ -4,6 +4,7 @@ import com.q4webcamp.features.auth.model.User
 import com.q4webcamp.features.auth.model.UserRole
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -27,6 +28,14 @@ class ExposedUserRepository : UserRepository {
             .where { UsersTable.id eq id }
             .singleOrNull()
             ?.let { toUser(it) }
+    }
+
+    override fun findByIds(ids: Set<Int>): List<User> {
+        if (ids.isEmpty()) return emptyList()
+        return UsersTable
+            .selectAll()
+            .where { UsersTable.id inList ids }
+            .map(::toUser)
     }
 
     override fun updatePassword(email: String, passwordHash: String): Boolean {

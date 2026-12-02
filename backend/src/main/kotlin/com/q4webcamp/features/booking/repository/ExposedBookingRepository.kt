@@ -33,11 +33,12 @@ class ExposedBookingRepository : BookingRepository {
         .singleOrNull()
         ?.let(::toBooking)
 
-    override fun create(petId: Int, checkInDate: LocalDate, checkOutDate: LocalDate): Booking {
+    override fun create(petId: Int, checkInDate: LocalDate, checkOutDate: LocalDate, ownerComment: String?): Booking {
         val generatedId = BookingsTable.insert { row ->
             row[BookingsTable.petId] = petId
             row[BookingsTable.checkInDate] = checkInDate
             row[BookingsTable.checkOutDate] = checkOutDate
+            row[BookingsTable.ownerComment] = ownerComment
         }[BookingsTable.id]
 
         return findById(generatedId)
@@ -66,6 +67,7 @@ class ExposedBookingRepository : BookingRepository {
         checkInDate = row[BookingsTable.checkInDate],
         checkOutDate = row[BookingsTable.checkOutDate],
         status = BookingStatus.valueOf(row[BookingsTable.status]),
-        createdAt = row[BookingsTable.createdAt]
+        createdAt = row[BookingsTable.createdAt],
+        ownerComment = row[BookingsTable.ownerComment]
     )
 }

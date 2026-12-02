@@ -8,7 +8,8 @@ import kotlinx.serialization.Serializable
 data class CreateBookingRequest(
     val petId: Int,
     val checkInDate: String,
-    val checkOutDate: String
+    val checkOutDate: String,
+    val ownerComment: String? = null
 )
 
 @Serializable
@@ -25,7 +26,8 @@ data class BookingResponse(
     val checkInDate: String,
     val checkOutDate: String,
     val status: BookingStatus,
-    val createdAt: String
+    val createdAt: String,
+    val ownerComment: String? = null
 )
 
 fun Booking.toResponse() = BookingResponse(
@@ -35,5 +37,6 @@ fun Booking.toResponse() = BookingResponse(
     checkInDate = checkInDate.toString(),
     checkOutDate = checkOutDate.toString(),
     status = status,
-    createdAt = createdAt.toString()
+    createdAt = createdAt.toString(),
+    ownerComment = ownerComment
 )

@@ -9,6 +9,7 @@ import java.time.OffsetDateTime
 
 interface DailyTaskRepository {
     fun findByDate(date: LocalDate): List<DailyTask>
+    fun findByBooking(bookingId: Int): List<DailyTask>
     fun findById(id: Int): DailyTask?
     fun create(
         bookingId: Int,

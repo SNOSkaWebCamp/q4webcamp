@@ -20,5 +20,6 @@ data class Booking(
     val checkInDate: LocalDate,
     val checkOutDate: LocalDate,
     val status: BookingStatus,
-    val createdAt: OffsetDateTime
+    val createdAt: OffsetDateTime,
+    val ownerComment: String? = null
 )
