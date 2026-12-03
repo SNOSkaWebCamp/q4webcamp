@@ -11,6 +11,7 @@ import AdminBoxesView from "./views/AdminBoxesView.vue";
 import OwnerPetsView from "./views/OwnerPetsView.vue";
 import OwnerBookingsView from "./views/OwnerBookingsView.vue";
 import OwnerBookingDetailView from "./views/OwnerBookingDetailView.vue";
+import OwnerCareReportView from "./views/OwnerCareReportView.vue";
 import { authSession } from "./api/session";
 
 export const router = createRouter({
@@ -24,6 +25,7 @@ export const router = createRouter({
     { path: "/owner/pets", name: "owner-pets", component: OwnerPetsView, meta: { requiresAuth: true, ownerOnly: true } },
     { path: "/owner/bookings", name: "owner-bookings", component: OwnerBookingsView, meta: { requiresAuth: true, ownerOnly: true } },
     { path: "/owner/bookings/:id", name: "owner-booking-detail", component: OwnerBookingDetailView, meta: { requiresAuth: true, ownerOnly: true } },
+    { path: "/owner/bookings/:id/report", name: "owner-care-report", component: OwnerCareReportView, meta: { requiresAuth: true, ownerOnly: true } },
     { path: "/admin", redirect: "/admin/timeline" },
     { path: "/admin/dashboard", name: "admin-dashboard", component: AdminDashboardView, meta: { requiresAuth: true, adminOnly: true } },
     { path: "/admin/bookings", name: "admin-bookings", component: AdminBookingsView, meta: { requiresAuth: true, adminOnly: true } },

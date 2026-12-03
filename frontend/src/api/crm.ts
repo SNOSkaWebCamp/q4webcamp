@@ -123,6 +123,26 @@ export interface DailyTask {
 
 export type DailyTaskType = "FEEDING" | "DIET" | "WALKING" | "HEALTH_CHECK" | "MEDICATION" | "CUSTOM";
 
+export interface CareReportTask {
+  id: number;
+  bookingId: number;
+  date: string;
+  title: string;
+  type: DailyTaskType;
+  scheduledTime: string | null;
+  status: "PENDING" | "COMPLETED";
+  comment: string | null;
+  completedAt: string | null;
+}
+
+export interface CareReport {
+  petId: number;
+  petName: string;
+  from: string;
+  to: string;
+  tasks: CareReportTask[];
+}
+
 export interface DailyTaskInput {
   bookingId?: number;
   title: string;
@@ -346,6 +366,22 @@ export async function getTasks(date: string): Promise<DailyTask[]> {
   const data = await response.json().catch(() => ({})) as DailyTask[] & ApiError;
   if (!response.ok) {
     throw new Error(data.message || "Не удалось загрузить задачи.");
+  }
+  return data;
+}
+
+export async function getCareReport(petId: number, from: string, to: string): Promise<CareReport> {
+  const token = getAccessToken();
+  const params = new URLSearchParams({ petId: String(petId), from, to });
+  const response = await fetch(`/api/v1/tasks/report?${params.toString()}`, {
+    headers: {
+      Accept: "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
+  const data = await response.json().catch(() => ({})) as CareReport & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось загрузить дневник ухода.");
   }
   return data;
 }
