@@ -74,6 +74,15 @@ export interface PetRecord {
   feedingTimes: string[];
 }
 
+export interface CreatePetInput {
+  name: string;
+  type: PetType;
+  breed: string | null;
+  dietRestrictions: string | null;
+  careInstructions: string | null;
+  feedingTimes: string[];
+}
+
 export interface BoxRecord {
   id: number;
   name: string;
@@ -208,6 +217,24 @@ export async function getPet(id: number): Promise<PetRecord> {
   const data = await response.json().catch(() => ({})) as PetRecord & ApiError;
   if (!response.ok) {
     throw new Error(data.message || "Не удалось загрузить данные питомца.");
+  }
+  return data;
+}
+
+export async function createPet(input: CreatePetInput): Promise<PetRecord> {
+  const token = getAccessToken();
+  const response = await fetch("/api/v1/pets", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(input),
+  });
+  const data = await response.json().catch(() => ({})) as PetRecord & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось добавить питомца.");
   }
   return data;
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { getPets, type PetRecord } from "../api/crm";
+import { createPet, getPets, type PetRecord, type PetType } from "../api/crm";
 import { authSession, endSession } from "../api/session";
 
 const router = useRouter();
@@ -9,6 +9,17 @@ const pets = ref<PetRecord[]>([]);
 const loading = ref(false);
 const errorMessage = ref("");
 const search = ref("");
+const createOpen = ref(false);
+const creating = ref(false);
+const createError = ref("");
+const createSuccess = ref("");
+const petName = ref("");
+const petType = ref<PetType | "">("");
+const petBreed = ref("");
+const petDiet = ref("");
+const petCare = ref("");
+const feedingTimes = ref<string[]>([]);
+const nextFeedingTime = ref("");
 const filteredPets = computed(() => {
   const query = search.value.trim().toLocaleLowerCase("ru");
   if (!query) return pets.value;
@@ -36,6 +47,49 @@ function typeLabel(type: PetRecord["type"]): string {
   return type === "DOG" ? "Собака" : "Кошка";
 }
 
+function closeCreateForm(): void {
+  createOpen.value = false;
+  createError.value = "";
+  petName.value = "";
+  petType.value = "";
+  petBreed.value = "";
+  petDiet.value = "";
+  petCare.value = "";
+  feedingTimes.value = [];
+  nextFeedingTime.value = "";
+}
+
+function addFeedingTime(): void {
+  if (!nextFeedingTime.value || feedingTimes.value.length >= 12 || feedingTimes.value.includes(nextFeedingTime.value)) return;
+  feedingTimes.value = [...feedingTimes.value, nextFeedingTime.value].sort();
+  nextFeedingTime.value = "";
+}
+
+async function savePet(): Promise<void> {
+  const cleanName = petName.value.trim();
+  if (!cleanName || !petType.value || creating.value) return;
+  creating.value = true;
+  createError.value = "";
+  createSuccess.value = "";
+  try {
+    const created = await createPet({
+      name: cleanName,
+      type: petType.value,
+      breed: petBreed.value.trim() || null,
+      dietRestrictions: petDiet.value.trim() || null,
+      careInstructions: petCare.value.trim() || null,
+      feedingTimes: [...feedingTimes.value].sort(),
+    });
+    pets.value = [...pets.value, created];
+    createSuccess.value = `Питомец «${created.name}» добавлен.`;
+    closeCreateForm();
+  } catch (error) {
+    createError.value = error instanceof Error ? error.message : "Не удалось добавить питомца.";
+  } finally {
+    creating.value = false;
+  }
+}
+
 onMounted(() => void loadPets());
 </script>
 
@@ -56,11 +110,41 @@ onMounted(() => void loadPets());
           <h1>Мои питомцы</h1>
           <p class="subtitle">Здесь собрана информация о ваших питомцах.</p>
         </div>
-        <label class="search-field">
-          <span class="visually-hidden">Поиск по имени или породе</span>
-          <input v-model="search" type="search" placeholder="Поиск по имени или породе">
-        </label>
+        <div class="heading-actions">
+          <label class="search-field">
+            <span class="visually-hidden">Поиск по имени или породе</span>
+            <input v-model="search" type="search" placeholder="Поиск по имени или породе">
+          </label>
+          <button type="button" class="primary-button" @click="createOpen = !createOpen; createError = ''">
+            {{ createOpen ? "Закрыть форму" : "Добавить питомца" }}
+          </button>
+        </div>
       </div>
+
+      <form v-if="createOpen" class="pet-form" @submit.prevent="savePet">
+        <div class="form-heading"><h2>Новый питомец</h2><p>Заполните основные данные и рекомендации по уходу.</p></div>
+        <div class="form-grid">
+          <label>Кличка<input v-model="petName" required maxlength="50" autocomplete="off" placeholder="Например, Ричи"></label>
+          <label>Тип животного<select v-model="petType" required><option disabled value="">Выберите тип</option><option value="CAT">Кошка</option><option value="DOG">Собака</option></select></label>
+          <label>Порода<input v-model="petBreed" maxlength="50" placeholder="Необязательно"></label>
+          <label class="wide-field">Особенности питания<textarea v-model="petDiet" maxlength="2000" rows="2" placeholder="Аллергии, ограничения и предпочтения"></textarea></label>
+          <label class="wide-field">Инструкции по уходу<textarea v-model="petCare" maxlength="2000" rows="2" placeholder="Лекарства, привычки и другие важные детали"></textarea></label>
+        </div>
+        <div class="feeding-editor">
+          <label>Время кормления<input v-model="nextFeedingTime" type="time" :disabled="feedingTimes.length >= 12" @keydown.enter.prevent="addFeedingTime"></label>
+          <button type="button" class="secondary-button" :disabled="!nextFeedingTime || feedingTimes.length >= 12" @click="addFeedingTime">Добавить время</button>
+          <span class="feeding-hint">Не более 12 раз в день</span>
+        </div>
+        <ul v-if="feedingTimes.length" class="feeding-list" aria-label="Время кормления">
+          <li v-for="time in feedingTimes" :key="time"><span>{{ time }}</span><button type="button" :aria-label="`Удалить время ${time}`" @click="feedingTimes = feedingTimes.filter((item) => item !== time)">×</button></li>
+        </ul>
+        <p v-if="createError" class="form-error" role="alert">{{ createError }}</p>
+        <div class="form-actions">
+          <button type="button" class="secondary-button" :disabled="creating" @click="closeCreateForm">Отмена</button>
+          <button type="submit" class="primary-button" :disabled="creating || !petName.trim() || !petType">{{ creating ? "Добавляем…" : "Сохранить питомца" }}</button>
+        </div>
+      </form>
+      <p v-if="createSuccess" class="success-message" role="status">{{ createSuccess }}</p>
 
       <div v-if="!loading && !errorMessage" class="list-summary" aria-live="polite">
         {{ pets.length }} {{ pets.length === 1 ? "питомец" : pets.length >= 2 && pets.length <= 4 ? "питомца" : "питомцев" }}
@@ -117,6 +201,28 @@ onMounted(() => void loadPets());
 h1 { margin: 0; color: #202a3a; font-size: 29px; }
 .subtitle { margin: 8px 0 0; color: #748096; font-size: 14px; }
 .search-field input { width: min(300px, 34vw); height: 40px; padding: 0 12px; border: 1px solid #dfe4ec; border-radius: 7px; color: #29364a; background: #fff; font: inherit; font-size: 13px; }
+.heading-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
+.primary-button,.secondary-button { min-height: 40px; padding: 9px 13px; border: 0; border-radius: 7px; color: #fff; background: #202a3a; font: inherit; font-size: 12px; cursor: pointer; }
+.secondary-button { border: 1px solid #dfe4ec; color: #39465b; background: #fff; }
+.primary-button:disabled,.secondary-button:disabled { cursor: not-allowed; opacity: .55; }
+.pet-form { display: grid; gap: 14px; margin-bottom: 18px; padding: 18px; border: 1px solid #dfe4ec; border-radius: 10px; background: #fff; }
+.form-heading h2 { margin: 0; color: #29364a; font-size: 17px; }
+.form-heading p { margin: 5px 0 0; color: #748096; font-size: 12px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.form-grid label,.feeding-editor label { display: grid; gap: 6px; color: #69758b; font-size: 11px; font-weight: 700; }
+.form-grid input,.form-grid select,.form-grid textarea,.feeding-editor input { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #dfe4ec; border-radius: 6px; color: #29364a; background: #fff; font: inherit; font-size: 13px; }
+.form-grid input,.form-grid select,.feeding-editor input { height: 40px; }
+.form-grid textarea { resize: vertical; line-height: 1.45; }
+.wide-field { grid-column: 1 / -1; }
+.feeding-editor { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.feeding-editor label { width: 180px; }
+.feeding-hint { align-self: center; color: #8792a4; font-size: 11px; }
+.feeding-list { display: flex; flex-wrap: wrap; gap: 7px; margin: -4px 0 0; padding: 0; list-style: none; }
+.feeding-list li { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; color: #315fc9; background: #edf3ff; font-size: 12px; }
+.feeding-list button { border: 0; padding: 0; color: inherit; background: transparent; font-size: 17px; cursor: pointer; }
+.form-error { margin: 0; color: #a9322e; font-size: 12px; }
+.form-actions { display: flex; justify-content: flex-end; gap: 9px; }
+.success-message { margin: 0 0 14px; padding: 11px 13px; border-radius: 8px; color: #16764d; background: #e8f5ee; font-size: 13px; }
 .list-summary { margin: 0 0 14px; color: #748096; font-size: 12px; }
 .pet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .pet-card,.state-card { padding: 20px; border: 1px solid #e1e5eb; border-radius: 10px; background: #fff; }
@@ -138,5 +244,5 @@ h1 { margin: 0; color: #202a3a; font-size: 29px; }
 .empty-icon { margin: 0 auto; border-radius: 50%; font-size: 23px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 @media (max-width: 800px) { .pet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .owner-header { height: 64px; padding: 0 16px; } .owner-identity { gap: 10px; font-size: 12px; } .pets-page { width: calc(100% - 28px); padding-top: 28px; } .page-heading { align-items: stretch; flex-direction: column; } h1 { font-size: 25px; } .search-field input { width: 100%; } .pet-grid { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .owner-header { height: 64px; padding: 0 16px; } .owner-identity { gap: 10px; font-size: 12px; } .pets-page { width: calc(100% - 28px); padding-top: 28px; } .page-heading { align-items: stretch; flex-direction: column; } h1 { font-size: 25px; } .search-field input { width: 100%; } .heading-actions { align-items: stretch; flex-direction: column; } .form-grid { grid-template-columns: 1fr; } .wide-field { grid-column: auto; } .feeding-editor label { width: 100%; } .feeding-hint { align-self: auto; } .pet-grid { grid-template-columns: 1fr; } }
 </style>
