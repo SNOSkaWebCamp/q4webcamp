@@ -57,12 +57,37 @@ function weekday(date: Date): string {
   return new Intl.DateTimeFormat("ru-RU", { weekday: "short" }).format(date).replace(".", "");
 }
 
+function formatBoxCount(count: number): string {
+  const lastTwoDigits = count % 100;
+  const lastDigit = count % 10;
+  const noun = lastTwoDigits >= 11 && lastTwoDigits <= 14
+    ? "боксов"
+    : lastDigit === 1
+      ? "бокс"
+      : lastDigit >= 2 && lastDigit <= 4
+        ? "бокса"
+        : "боксов";
+  return `${count} ${noun}`;
+}
+
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat("ru-RU", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   }).format(localDate(value)).replace(" г.", "");
+}
+
+function formatBookingRange(startValue: string, endValue: string): string {
+  const start = localDate(startValue);
+  const end = localDate(endValue);
+  const startDay = new Intl.DateTimeFormat("ru-RU", { day: "2-digit" }).format(start);
+  const endDay = new Intl.DateTimeFormat("ru-RU", { day: "2-digit" }).format(end);
+  if (start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()) {
+    const monthYear = new Intl.DateTimeFormat("ru-RU", { month: "short", year: "numeric" }).format(end);
+    return `${startDay} — ${endDay} ${monthYear}`;
+  }
+  return `${formatDate(startValue)} — ${formatDate(endValue)}`;
 }
 
 function statusClass(status: TimelineBooking["status"]): string {
@@ -164,8 +189,8 @@ function shiftPage(direction: number): void {
 
         <div class="date-row">
           <div class="box-heading">
-            <strong>Боксы</strong>
-            <small>{{ timeline?.boxes.length ?? 0 }} боксов</small>
+            <strong>Боксы · Тип</strong>
+            <small>{{ formatBoxCount(timeline?.boxes.length ?? 0) }}</small>
           </div>
           <div class="date-track">
             <div
@@ -203,12 +228,12 @@ function shiftPage(direction: number): void {
                 :title="`${booking.petName}: ${formatDate(booking.checkInDate)} — ${formatDate(booking.checkOutDate)}`"
               >
                 <strong>{{ booking.petName }}</strong>
-                <small>{{ formatDate(booking.checkInDate) }} — {{ formatDate(booking.checkOutDate) }}</small>
+                <small>{{ formatBookingRange(booking.checkInDate, booking.checkOutDate) }}</small>
               </div>
             </div>
           </div>
         </div>
-        <div v-else-if="!loading" class="empty-state">На этот период боксов нет.</div>
+        <div v-else-if="!loading" class="empty-state"><span>На этот период боксов нет.</span><RouterLink to="/admin/boxes">Добавить боксы</RouterLink></div>
       </section>
 
       <p class="period-note">{{ formatDate(requestFrom) }} — {{ formatDate(requestTo) }}</p>
@@ -326,7 +351,7 @@ function shiftPage(direction: number): void {
 .timeline {
   overflow: auto;
   border: 1px solid #dfe4ec;
-  border-radius: 11px;
+  border-radius: 7px;
   background: #fff;
 }
 
@@ -342,6 +367,7 @@ function shiftPage(direction: number): void {
   min-height: 31px;
   border-bottom: 1px solid #e1e5eb;
   color: #6a7589;
+  background: #f6f7fa;
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -349,10 +375,11 @@ function shiftPage(direction: number): void {
 
 .month-row div:last-child {
   padding: 9px 14px 6px;
+  background: #f6f7fa;
 }
 
 .date-row {
-  min-height: 58px;
+  min-height: 46px;
   border-bottom: 1px solid #dfe4ec;
 }
 
@@ -360,6 +387,7 @@ function shiftPage(direction: number): void {
   display: grid;
   align-content: center;
   padding: 0 20px;
+  color: #6a7589;
   background: #f6f7fa;
   font-size: 13px;
 }
@@ -401,7 +429,7 @@ function shiftPage(direction: number): void {
 }
 
 .today {
-  background: #eff2f7;
+  background: transparent;
 }
 
 .box-row {
@@ -443,7 +471,7 @@ function shiftPage(direction: number): void {
   gap: 3px;
   overflow: hidden;
   padding: 0 14px;
-  border-radius: 9px;
+  border-radius: 6px;
   white-space: nowrap;
 }
 
@@ -493,11 +521,18 @@ function shiftPage(direction: number): void {
 
 .empty-state {
   display: grid;
+  gap: 8px;
   min-width: 990px;
   min-height: 160px;
   place-items: center;
   color: #718096;
   font-size: 13px;
+}
+
+.empty-state a {
+  color: #315fc9;
+  font-size: 12px;
+  text-decoration: none;
 }
 
 .error-message {
