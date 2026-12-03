@@ -63,6 +63,13 @@ export interface BookingRecord {
   ownerComment: string | null;
 }
 
+export interface CreateBookingInput {
+  petId: number;
+  checkInDate: string;
+  checkOutDate: string;
+  ownerComment: string | null;
+}
+
 export interface PetRecord {
   id: number;
   ownerId: number;
@@ -187,6 +194,24 @@ export async function getBooking(id: number): Promise<BookingRecord> {
   const data = await response.json().catch(() => ({})) as BookingRecord & ApiError;
   if (!response.ok) {
     throw new Error(data.message || "Не удалось загрузить бронирование.");
+  }
+  return data;
+}
+
+export async function createBooking(input: CreateBookingInput): Promise<BookingRecord> {
+  const token = getAccessToken();
+  const response = await fetch("/api/v1/bookings", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(input),
+  });
+  const data = await response.json().catch(() => ({})) as BookingRecord & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось отправить заявку на бронирование.");
   }
   return data;
 }
