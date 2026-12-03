@@ -2,6 +2,7 @@
 import { onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { authSession, restoreSession } from "./api/session";
+import { homeRouteForRole } from "./navigation";
 
 const route = useRoute();
 const router = useRouter();
@@ -9,7 +10,7 @@ const router = useRouter();
 onMounted(async () => {
   await restoreSession();
   if (authSession.user && !route.meta.requiresAuth) {
-    await router.replace(authSession.user.role === "ADMIN" ? "/admin/timeline" : "/account");
+    await router.replace(homeRouteForRole(authSession.user.role));
   }
 });
 

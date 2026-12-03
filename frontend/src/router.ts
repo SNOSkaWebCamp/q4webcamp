@@ -2,7 +2,6 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import LoginView from "./views/LoginView.vue";
 import RegisterView from "./views/RegisterView.vue";
 import PasswordRecoveryView from "./views/PasswordRecoveryView.vue";
-import AccountView from "./views/AccountView.vue";
 import AdminDashboardView from "./views/AdminDashboardView.vue";
 import AdminTimelineView from "./views/AdminTimelineView.vue";
 import AdminBookingsView from "./views/AdminBookingsView.vue";
@@ -13,6 +12,7 @@ import OwnerBookingsView from "./views/OwnerBookingsView.vue";
 import OwnerBookingDetailView from "./views/OwnerBookingDetailView.vue";
 import OwnerCareReportView from "./views/OwnerCareReportView.vue";
 import { authSession } from "./api/session";
+import { homeRouteForRole } from "./navigation";
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -21,7 +21,7 @@ export const router = createRouter({
     { path: "/login", name: "login", component: LoginView },
     { path: "/register", name: "register", component: RegisterView },
     { path: "/forgot-password", name: "forgot-password", component: PasswordRecoveryView },
-    { path: "/account", name: "account", component: AccountView, meta: { requiresAuth: true } },
+    { path: "/account", redirect: () => homeRouteForRole(authSession.user?.role) },
     { path: "/owner/pets", name: "owner-pets", component: OwnerPetsView, meta: { requiresAuth: true, ownerOnly: true } },
     { path: "/owner/bookings", name: "owner-bookings", component: OwnerBookingsView, meta: { requiresAuth: true, ownerOnly: true } },
     { path: "/owner/bookings/:id", name: "owner-booking-detail", component: OwnerBookingDetailView, meta: { requiresAuth: true, ownerOnly: true } },
@@ -39,10 +39,10 @@ export const router = createRouter({
 router.beforeEach((to) => {
   const user = authSession.user;
   if (to.meta.requiresAuth && !user) return "/login";
-  if (to.meta.adminOnly && user?.role !== "ADMIN") return user ? "/account" : "/login";
-  if (to.meta.ownerOnly && user?.role !== "OWNER") return user ? "/admin/timeline" : "/login";
+  if (to.meta.adminOnly && user?.role !== "ADMIN") return user ? homeRouteForRole(user.role) : "/login";
+  if (to.meta.ownerOnly && user?.role !== "OWNER") return user ? homeRouteForRole(user.role) : "/login";
   if (user && ["login", "register", "forgot-password"].includes(String(to.name))) {
-    return user.role === "ADMIN" ? "/admin/timeline" : "/account";
+    return homeRouteForRole(user.role);
   }
   return true;
 });

@@ -1,4 +1,4 @@
-import { getAccessToken } from "./session";
+import { authenticatedFetch, getAccessToken } from "./session";
 
 export type BookingStatus = "PENDING" | "CONFIRMED" | "CHECKED_IN" | "CHECKED_OUT" | "CANCELLED";
 export type PetType = "CAT" | "DOG";
@@ -165,7 +165,7 @@ interface ApiError {
 
 export async function getTimeline(from: string, to: string): Promise<TimelineResponse> {
   const token = getAccessToken();
-  const response = await fetch(`/api/v1/timeline?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {
+  const response = await authenticatedFetch(`/api/v1/timeline?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {
     headers: {
       Accept: "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -181,7 +181,7 @@ export async function getTimeline(from: string, to: string): Promise<TimelineRes
 
 export async function getDashboard(date: string): Promise<DashboardResponse> {
   const token = getAccessToken();
-  const response = await fetch(`/api/v1/dashboard/guests?date=${encodeURIComponent(date)}`, {
+  const response = await authenticatedFetch(`/api/v1/dashboard/guests?date=${encodeURIComponent(date)}`, {
     headers: {
       Accept: "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -197,7 +197,7 @@ export async function getDashboard(date: string): Promise<DashboardResponse> {
 
 export async function getBookings(): Promise<BookingRecord[]> {
   const token = getAccessToken();
-  const response = await fetch("/api/v1/bookings", {
+  const response = await authenticatedFetch("/api/v1/bookings", {
     headers: {
       Accept: "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -212,7 +212,7 @@ export async function getBookings(): Promise<BookingRecord[]> {
 
 export async function getBooking(id: number): Promise<BookingRecord> {
   const token = getAccessToken();
-  const response = await fetch(`/api/v1/bookings/${id}`, {
+  const response = await authenticatedFetch(`/api/v1/bookings/${id}`, {
     headers: {
       Accept: "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -227,7 +227,7 @@ export async function getBooking(id: number): Promise<BookingRecord> {
 
 export async function createBooking(input: CreateBookingInput): Promise<BookingRecord> {
   const token = getAccessToken();
-  const response = await fetch("/api/v1/bookings", {
+  const response = await authenticatedFetch("/api/v1/bookings", {
     method: "POST",
     headers: {
       Accept: "application/json",
@@ -245,7 +245,7 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingR
 
 export async function getPets(): Promise<PetRecord[]> {
   const token = getAccessToken();
-  const response = await fetch("/api/v1/pets", {
+  const response = await authenticatedFetch("/api/v1/pets", {
     headers: {
       Accept: "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -260,7 +260,7 @@ export async function getPets(): Promise<PetRecord[]> {
 
 export async function getPet(id: number): Promise<PetRecord> {
   const token = getAccessToken();
-  const response = await fetch(`/api/v1/pets/${id}`, {
+  const response = await authenticatedFetch(`/api/v1/pets/${id}`, {
     headers: {
       Accept: "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -275,7 +275,7 @@ export async function getPet(id: number): Promise<PetRecord> {
 
 export async function createPet(input: CreatePetInput): Promise<PetRecord> {
   const token = getAccessToken();
-  const response = await fetch("/api/v1/pets", {
+  const response = await authenticatedFetch("/api/v1/pets", {
     method: "POST",
     headers: {
       Accept: "application/json",
@@ -293,7 +293,7 @@ export async function createPet(input: CreatePetInput): Promise<PetRecord> {
 
 export async function getBoxes(): Promise<BoxRecord[]> {
   const token = getAccessToken();
-  const response = await fetch("/api/v1/boxes?onlyActive=false", {
+  const response = await authenticatedFetch("/api/v1/boxes?onlyActive=false", {
     headers: {
       Accept: "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -308,7 +308,7 @@ export async function getBoxes(): Promise<BoxRecord[]> {
 
 export async function createBox(input: CreateBoxInput): Promise<BoxRecord> {
   const token = getAccessToken();
-  const response = await fetch("/api/v1/boxes", {
+  const response = await authenticatedFetch("/api/v1/boxes", {
     method: "POST",
     headers: {
       Accept: "application/json",
@@ -326,7 +326,7 @@ export async function createBox(input: CreateBoxInput): Promise<BoxRecord> {
 
 export async function getBox(id: number): Promise<BoxRecord> {
   const token = getAccessToken();
-  const response = await fetch(`/api/v1/boxes/${id}`, {
+  const response = await authenticatedFetch(`/api/v1/boxes/${id}`, {
     headers: {
       Accept: "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -345,7 +345,7 @@ export async function updateBookingStatus(
   boxId?: number,
 ): Promise<BookingRecord> {
   const token = getAccessToken();
-  const response = await fetch(`/api/v1/bookings/${id}/status`, {
+  const response = await authenticatedFetch(`/api/v1/bookings/${id}/status`, {
     method: "PATCH",
     headers: {
       Accept: "application/json",
@@ -363,7 +363,7 @@ export async function updateBookingStatus(
 
 export async function getTasks(date: string): Promise<DailyTask[]> {
   const token = getAccessToken();
-  const response = await fetch(`/api/v1/tasks?date=${encodeURIComponent(date)}`, {
+  const response = await authenticatedFetch(`/api/v1/tasks?date=${encodeURIComponent(date)}`, {
     headers: {
       Accept: "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -380,7 +380,7 @@ export async function getTasks(date: string): Promise<DailyTask[]> {
 export async function getCareReport(petId: number, from: string, to: string): Promise<CareReport> {
   const token = getAccessToken();
   const params = new URLSearchParams({ petId: String(petId), from, to });
-  const response = await fetch(`/api/v1/tasks/report?${params.toString()}`, {
+  const response = await authenticatedFetch(`/api/v1/tasks/report?${params.toString()}`, {
     headers: {
       Accept: "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -395,7 +395,7 @@ export async function getCareReport(petId: number, from: string, to: string): Pr
 
 export async function toggleTask(id: number): Promise<DailyTask> {
   const token = getAccessToken();
-  const response = await fetch(`/api/v1/tasks/${id}/toggle`, {
+  const response = await authenticatedFetch(`/api/v1/tasks/${id}/toggle`, {
     method: "PATCH",
     headers: {
       Accept: "application/json",
@@ -412,7 +412,7 @@ export async function toggleTask(id: number): Promise<DailyTask> {
 
 export async function createTask(input: DailyTaskInput): Promise<DailyTask> {
   const token = getAccessToken();
-  const response = await fetch("/api/v1/tasks", {
+  const response = await authenticatedFetch("/api/v1/tasks", {
     method: "POST",
     headers: {
       Accept: "application/json",
@@ -431,7 +431,7 @@ export async function createTask(input: DailyTaskInput): Promise<DailyTask> {
 
 export async function updateTask(id: number, input: DailyTaskInput): Promise<DailyTask> {
   const token = getAccessToken();
-  const response = await fetch(`/api/v1/tasks/${id}`, {
+  const response = await authenticatedFetch(`/api/v1/tasks/${id}`, {
     method: "PATCH",
     headers: {
       Accept: "application/json",
@@ -450,7 +450,7 @@ export async function updateTask(id: number, input: DailyTaskInput): Promise<Dai
 
 export async function deleteTask(id: number): Promise<void> {
   const token = getAccessToken();
-  const response = await fetch(`/api/v1/tasks/${id}`, {
+  const response = await authenticatedFetch(`/api/v1/tasks/${id}`, {
     method: "DELETE",
     headers: {
       Accept: "application/json",

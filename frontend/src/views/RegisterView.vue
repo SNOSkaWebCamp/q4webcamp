@@ -5,6 +5,7 @@ import AuthShell from "../components/AuthShell.vue";
 import AuthField from "../components/AuthField.vue";
 import { confirmRegistration, startRegistration, type RegisterStartRequest } from "../api/auth";
 import { establishSession } from "../api/session";
+import { homeRouteForRole } from "../navigation";
 
 const step = ref<"details" | "code">("details");
 const router = useRouter();
@@ -69,8 +70,9 @@ async function submitCode(): Promise<void> {
 
   busy.value = true;
   try {
-    establishSession(await confirmRegistration(registration.value.email, code.value.trim()), true);
-    await router.replace("/account");
+    const result = await confirmRegistration(registration.value.email, code.value.trim());
+    establishSession(result);
+    await router.replace(homeRouteForRole(result.user.role));
     registration.value = null;
     password.value = "";
     passwordConfirm.value = "";

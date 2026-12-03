@@ -9,6 +9,7 @@ export interface UserResponse {
 
 export interface AuthResponse {
   token: string;
+  refreshToken: string;
   user: UserResponse;
 }
 
@@ -79,6 +80,20 @@ export function confirmRegistration(email: string, code: string): Promise<AuthRe
 export function currentUser(token: string): Promise<UserResponse> {
   return request<UserResponse>("/me", {
     headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export function rotateAuthSession(refreshToken: string): Promise<AuthResponse> {
+  return request<AuthResponse>("/refresh", {
+    method: "POST",
+    body: JSON.stringify({ refreshToken }),
+  });
+}
+
+export function revokeAuthSession(refreshToken: string): Promise<{ message: string }> {
+  return request<{ message: string }>("/logout", {
+    method: "POST",
+    body: JSON.stringify({ refreshToken }),
   });
 }
 
