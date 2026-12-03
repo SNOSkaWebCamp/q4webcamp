@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { createBooking, getBookings, getPets, type BookingRecord, type PetRecord } from "../api/crm";
+import { createBooking, getBookings, getPets, updateBookingStatus, type BookingRecord, type PetRecord } from "../api/crm";
 import { authSession, endSession } from "../api/session";
 
 const router = useRouter();
@@ -19,6 +19,10 @@ const checkInDate = ref("");
 const checkOutDate = ref("");
 const ownerComment = ref("");
 const todayDate = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const cancelConfirmId = ref<number | null>(null);
+const cancellingId = ref<number | null>(null);
+const cancelError = ref("");
+const cancelSuccess = ref("");
 
 const petById = computed(() => new Map(pets.value.map((pet) => [pet.id, pet])));
 const visibleBookings = computed(() => {
@@ -75,6 +79,26 @@ async function saveBooking(): Promise<void> {
     createError.value = error instanceof Error ? error.message : "Не удалось отправить заявку на бронирование.";
   } finally {
     creating.value = false;
+  }
+}
+
+async function cancelBooking(id: number): Promise<void> {
+  if (cancellingId.value !== null) return;
+  cancellingId.value = id;
+  cancelError.value = "";
+  cancelSuccess.value = "";
+  try {
+    const updated = await updateBookingStatus(id, "CANCELLED");
+    bookings.value = bookings.value.map((booking) => booking.id === id ? updated : booking);
+    cancelConfirmId.value = null;
+    cancelSuccess.value = `Заявка #${id} отменена.`;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Не удалось отменить заявку.";
+    cancelError.value = /INVALID_STATUS_TRANSITION|BOOKING_STATUS_CHANGED/i.test(message)
+      ? "Статус заявки уже изменился. Обновите список и попробуйте снова."
+      : message;
+  } finally {
+    cancellingId.value = null;
   }
 }
 
@@ -142,6 +166,7 @@ onMounted(() => void loadBookings());
         <div class="form-actions"><button type="button" class="secondary-button" :disabled="creating" @click="closeCreateForm">Отмена</button><button type="submit" class="primary-button" :disabled="creating || !petId || !checkInDate || !checkOutDate">{{ creating ? "Отправляем…" : "Отправить заявку" }}</button></div>
       </form>
       <p v-if="createSuccess" class="success-message" role="status">{{ createSuccess }}</p>
+      <p v-if="cancelSuccess" class="success-message" role="status">{{ cancelSuccess }}</p>
 
       <div class="list-toolbar"><span>{{ visibleBookings.length }} {{ visibleBookings.length === 1 ? "бронирование" : "бронирований" }}</span><button type="button" :disabled="loading" @click="loadBookings">{{ loading ? "Обновляем…" : "Обновить" }}</button></div>
       <p v-if="loading" class="state-card">Загружаем бронирования…</p>
@@ -160,6 +185,17 @@ onMounted(() => void loadBookings());
             <div><dt>Номер заявки</dt><dd>#{{ booking.id }}</dd></div>
           </dl>
           <p v-if="booking.ownerComment" class="owner-comment"><strong>Комментарий:</strong> {{ booking.ownerComment }}</p>
+          <div v-if="booking.status === 'PENDING'" class="booking-actions">
+            <template v-if="cancelConfirmId !== booking.id">
+              <button type="button" class="cancel-link" :disabled="cancellingId !== null" @click="cancelConfirmId = booking.id; cancelError = ''">Отменить заявку</button>
+            </template>
+            <div v-else class="cancel-confirm" role="group" :aria-label="`Подтверждение отмены заявки ${booking.id}`">
+              <span>Отменить эту заявку?</span>
+              <button type="button" class="confirm-cancel" :disabled="cancellingId === booking.id" @click="cancelBooking(booking.id)">{{ cancellingId === booking.id ? "Отменяем…" : "Да, отменить" }}</button>
+              <button type="button" class="keep-booking" :disabled="cancellingId === booking.id" @click="cancelConfirmId = null; cancelError = ''">Оставить</button>
+            </div>
+            <p v-if="cancelConfirmId === booking.id && cancelError" class="cancel-error" role="alert">{{ cancelError }}</p>
+          </div>
         </article>
       </section>
     </main>
@@ -220,12 +256,20 @@ h1 { margin: 0; color: #202a3a; font-size: 29px; }
 .booking-details dd { margin: 0; color: #364257; font-size: 12px; }
 .owner-comment { margin: 14px 0 0 54px; color: #657187; font-size: 12px; line-height: 1.5; }
 .owner-comment strong { color: #39465b; }
+.booking-actions { margin: 14px 0 0 54px; }
+.cancel-link,.keep-booking { border: 0; padding: 4px 0; color: #657187; background: transparent; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.cancel-link:disabled { opacity: .5; cursor: not-allowed; }
+.cancel-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: #657187; font-size: 12px; }
+.confirm-cancel { border: 0; padding: 5px 8px; border-radius: 5px; color: #fff; background: #a9322e; font: inherit; font-size: 11px; cursor: pointer; }
+.confirm-cancel:disabled,.keep-booking:disabled { opacity: .5; cursor: wait; }
+.keep-booking { color: #315fc9; }
+.cancel-error { margin: 8px 0 0; color: #a9322e; font-size: 11px; }
 .state-card { padding: 40px 20px; color: #748096; text-align: center; font-size: 13px; }
 .error-state { display: flex; justify-content: center; align-items: center; gap: 12px; }
 .error-state button { color: #a9322e; }
 .empty-state h2 { margin: 12px 0 6px; color: #29364a; font-size: 17px; }
 .empty-state p { margin: 0; }
 .empty-icon { margin: 0 auto; border-radius: 50%; font-size: 20px; }
-@media (max-width: 700px) { .owner-header { height: auto; min-height: 64px; padding: 10px 16px; flex-wrap: wrap; gap: 8px; } .owner-nav { order: 3; width: 100%; height: 38px; gap: 20px; } .owner-identity { margin-left: auto; gap: 10px; font-size: 12px; } .bookings-page { width: calc(100% - 28px); padding-top: 28px; } .page-heading { align-items: stretch; flex-direction: column; } h1 { font-size: 25px; } .heading-actions { align-items: stretch; flex-direction: column; } .filter-field select { width: 100%; } .form-grid { grid-template-columns: 1fr; } .wide-field { grid-column: auto; } .booking-details,.owner-comment { margin-left: 0; } }
+@media (max-width: 700px) { .owner-header { height: auto; min-height: 64px; padding: 10px 16px; flex-wrap: wrap; gap: 8px; } .owner-nav { order: 3; width: 100%; height: 38px; gap: 20px; } .owner-identity { margin-left: auto; gap: 10px; font-size: 12px; } .bookings-page { width: calc(100% - 28px); padding-top: 28px; } .page-heading { align-items: stretch; flex-direction: column; } h1 { font-size: 25px; } .heading-actions { align-items: stretch; flex-direction: column; } .filter-field select { width: 100%; } .form-grid { grid-template-columns: 1fr; } .wide-field { grid-column: auto; } .booking-details,.owner-comment,.booking-actions { margin-left: 0; } }
 @media (max-width: 460px) { .booking-card { padding: 15px; } .booking-card__heading { align-items: flex-start; flex-direction: column; } .booking-details { gap: 16px; } }
 </style>
