@@ -6,7 +6,7 @@ import com.q4webcamp.features.auth.repository.ExposedRefreshTokenRepository
 import com.q4webcamp.features.auth.routing.authRoutes
 import com.q4webcamp.features.auth.security.JwtService
 import com.q4webcamp.features.auth.service.AuthService
-import com.q4webcamp.features.auth.service.SmtpEmailSender
+import com.q4webcamp.features.auth.service.configuredEmailSender
 import com.q4webcamp.features.box.repository.ExposedBoxRepository
 import com.q4webcamp.features.box.routing.boxRoutes
 import com.q4webcamp.features.box.service.BoxService
@@ -31,7 +31,7 @@ import io.ktor.server.http.content.staticResources
 fun Application.configureRouting() {
     val userRepository = ExposedUserRepository()
     val verificationRepository = ExposedVerificationRepository()
-    val emailSender = SmtpEmailSender()
+    val emailSender = configuredEmailSender()
     val jwtService = JwtService()
     val authService = AuthService(
         userRepository,

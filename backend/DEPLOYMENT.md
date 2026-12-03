@@ -29,6 +29,33 @@ docker compose --env-file .env -f docker-compose.prod.yml logs --tail 100 backen
 
 The production Compose file does not publish the PostgreSQL port and does not start Mailpit. Database migrations run on application startup.
 
+## Free hosted demo (Render + Neon + Gmail)
+
+The production Docker image serves the Vue frontend and Ktor API from one Render web service. Render Free sleeps after 15 minutes without traffic, so the first request after a pause can take about a minute. It also blocks SMTP ports 25, 465, and 587. To preserve Gmail as the sender without a paid host or app password, this repository includes an optional Google Apps Script HTTPS mail relay in `deployment/google-apps-script/Code.gs`. The relay runs as the deploying Gmail account and requires a shared high-entropy token. It sends only six-digit ZooCRM verification codes and does not log request content.
+
+The account owner must authorize the script to send email and deploy it as a web app accessible to anonymous callers; the token protects the endpoint. This is a public endpoint, so keep its URL and token in Render's environment secrets and never commit the token. A consumer Gmail account has a quota of 100 email recipients per day through Apps Script; quotas can change. Neon Free has usage quotas (currently 100 CU-hours and 1 GB per project per month); check current provider limits before inviting real users. The Neon project created for the deployment is named `my-first-project` in AWS US East 2 (Ohio). Render Free has usage limits; Render notes that exceeding included outbound bandwidth may incur supplemental charges.
+
+### Deployment steps
+
+1. In Apps Script while signed into the Gmail account that should send ZooCRM mail, create a project and paste `deployment/google-apps-script/Code.gs`. In Project Settings, add Script Property `API_TOKEN` with a randomly generated secret of at least 32 characters. Do not put this token in the script source.
+2. Deploy the Apps Script as a Web App: execute as the deploying account, access for anyone including anonymous callers. Complete Google's authorization prompt yourself. Copy the deployed `/exec` URL.
+3. Create a Render Blueprint from the repository's `main` branch and use `render.yaml`. Choose only the Free web plan. Set the required variables in Render's secret/environment settings; no SMTP credentials are needed:
+
+   | Variable | Hosted value |
+   | --- | --- |
+   | `DB_JDBC_URL` | Neon JDBC URL with `sslmode=require` |
+   | `DB_USERNAME` | Neon database user |
+   | `DB_PASSWORD` | Neon database password (secret) |
+   | `JWT_SECRET` | Render generates a fresh 256-bit secret from `render.yaml` |
+   | `CORS_ALLOWED_ORIGINS` | Exact Render HTTPS origin, without a trailing slash |
+   | `GOOGLE_APPS_SCRIPT_URL` | Deployed Apps Script `/exec` URL |
+   | `GOOGLE_APPS_SCRIPT_TOKEN` | The same secret as Apps Script `API_TOKEN` |
+
+4. Configure the Render service to build the repository root with `backend/Dockerfile`; `render.yaml` contains this and the `/api/v1/health` health check. Render supplies the public HTTPS address after creation; set `CORS_ALLOWED_ORIGINS` to that exact origin and redeploy. The frontend and API share the same origin, so there is no separate Vite proxy.
+5. After deploy, check `/api/v1/health`, then test registration email, confirmation, login, and owner/admin flows. The Neon database starts empty; local users and test data are not copied. Migrations run when the backend starts.
+
+The current SMTP transport remains the default for local Mailpit/Gmail use. `MAIL_TRANSPORT=GOOGLE_APPS_SCRIPT` selects the HTTPS relay. Do not place production secrets in this document, a commit, or a chat message.
+
 ## Session renewal
 
 Login and registration confirmation return both `token` and `refreshToken`. The frontend stores both in the current browser tab's session storage. When a protected request receives `401`, it rotates the refresh token through `POST /api/v1/auth/refresh`, saves the replacement pair, and retries the original request once. Refresh tokens rotate on every use and remain valid for 30 days. Logging out calls `POST /api/v1/auth/logout` to revoke the current refresh token. If refresh fails because the token expired or was revoked, the frontend clears the session and returns to login.

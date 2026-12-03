@@ -9,6 +9,15 @@ import jakarta.mail.internet.InternetAddress
 import jakarta.mail.internet.MimeMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
 import java.util.Properties
 
 interface EmailSender {
@@ -66,4 +75,58 @@ class SmtpEmailSender(
             Transport.send(message)
         }
     }
+}
+
+class GoogleAppsScriptEmailSender(
+    endpointUrl: String = System.getenv("GOOGLE_APPS_SCRIPT_URL")?.takeIf(String::isNotBlank)
+        ?: error("GOOGLE_APPS_SCRIPT_URL is required when MAIL_TRANSPORT=GOOGLE_APPS_SCRIPT"),
+    private val token: String = System.getenv("GOOGLE_APPS_SCRIPT_TOKEN")?.takeIf(String::isNotBlank)
+        ?: error("GOOGLE_APPS_SCRIPT_TOKEN is required when MAIL_TRANSPORT=GOOGLE_APPS_SCRIPT")
+) : EmailSender {
+    private val endpoint = URI.create(endpointUrl)
+    private val client = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(10))
+        .followRedirects(HttpClient.Redirect.NORMAL)
+        .build()
+
+    init {
+        require(endpoint.scheme == "https" && endpoint.host == "script.google.com") {
+            "GOOGLE_APPS_SCRIPT_URL must be an HTTPS Google Apps Script deployment URL"
+        }
+        require(endpoint.path.startsWith("/macros/s/") && endpoint.path.endsWith("/exec")) {
+            "GOOGLE_APPS_SCRIPT_URL must be a deployed Apps Script /exec URL"
+        }
+        require(token.length >= 32) { "GOOGLE_APPS_SCRIPT_TOKEN must be at least 32 characters" }
+    }
+
+    override suspend fun sendVerificationCode(toEmail: String, code: String) {
+        withContext(Dispatchers.IO) {
+            val payload = buildJsonObject {
+                put("token", token)
+                put("to", toEmail)
+                put("code", code)
+            }.toString()
+            val request = HttpRequest.newBuilder(endpoint)
+                .timeout(Duration.ofSeconds(20))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload))
+                .build()
+            val response = client.send(request, HttpResponse.BodyHandlers.ofString())
+            require(response.statusCode() in 200..299) {
+                "Google Apps Script email relay returned HTTP ${response.statusCode()}"
+            }
+            val accepted = runCatching {
+                Json.parseToJsonElement(response.body()).jsonObject["ok"]?.toString() == "true"
+            }.getOrDefault(false)
+            check(accepted) { "Google Apps Script email relay rejected the message" }
+        }
+    }
+}
+
+fun configuredEmailSender(): EmailSender = when (
+    System.getenv("MAIL_TRANSPORT")?.trim()?.uppercase() ?: "SMTP"
+) {
+    "SMTP" -> SmtpEmailSender()
+    "GOOGLE_APPS_SCRIPT" -> GoogleAppsScriptEmailSender()
+    else -> error("MAIL_TRANSPORT must be SMTP or GOOGLE_APPS_SCRIPT")
 }
