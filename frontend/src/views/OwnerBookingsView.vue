@@ -240,9 +240,18 @@ watch(() => route.query.reports, (value) => {
         <RouterLink to="/owner/pets">Мои питомцы</RouterLink>
         <a href="#support">Помощь</a>
       </nav>
-      <span class="create-user">{{ authSession.user?.fullName || "Владелец" }}</span>
+      <div class="user-menu create-user" tabindex="0" role="group" aria-label="Меню аккаунта">
+        <span class="user-menu__name">{{ authSession.user?.fullName || "Владелец" }}</span>
+        <button type="button" class="user-menu__logout" @click="logout">Выйти</button>
+      </div>
     </header>
-    <header v-else class="list-topbar"><RouterLink to="/owner/bookings" class="list-brand">Логотип</RouterLink><span>{{ authSession.user?.fullName || "Владелец" }}</span></header>
+    <header v-else class="list-topbar">
+      <RouterLink to="/owner/bookings" class="list-brand">Логотип</RouterLink>
+      <div class="user-menu" tabindex="0" role="group" aria-label="Меню аккаунта">
+        <span class="user-menu__name">{{ authSession.user?.fullName || "Владелец" }}</span>
+        <button type="button" class="user-menu__logout" @click="logout">Выйти</button>
+      </div>
+    </header>
     <aside v-if="!createOpen" class="owner-sidebar">
       <RouterLink to="/owner/bookings" class="brand">ZooCRM</RouterLink>
       <nav class="owner-nav" aria-label="Разделы владельца">
@@ -442,6 +451,13 @@ h1 { margin: 0; color: #202a3a; font-size: 29px; }
 .create-topbar nav a,.create-user { color: #68758a; font-size: 12px; text-decoration: none; }
 .create-topbar nav a:hover { color: #29364a; }
 .create-user { justify-self: end; color: #29364a; }
+.user-menu { position: relative; z-index: 5; display: inline-flex; flex-direction: column; align-items: flex-end; outline: none; }
+.user-menu__name { display: block; color: #303b4e; font-size: 11px; font-weight: 600; cursor: default; }
+.create-user .user-menu__name { color: #29364a; font-size: 12px; }
+.user-menu__logout { position: absolute; top: 100%; right: 0; min-width: 112px; min-height: 34px; margin: 0; padding: 0 12px; border: 1px solid #e1e6ed; border-radius: 0 0 6px 6px; color: #364257; background: #fff; box-shadow: 0 5px 12px rgb(26 39 58 / 12%); font: inherit; font-size: 12px; text-align: left; cursor: pointer; visibility: hidden; opacity: 0; transform: translateY(-3px); transition: opacity .12s ease, transform .12s ease, visibility .12s; }
+.user-menu:hover .user-menu__logout,.user-menu:focus .user-menu__logout,.user-menu:focus-within .user-menu__logout { visibility: visible; opacity: 1; transform: translateY(0); }
+.user-menu__logout:hover,.user-menu__logout:focus-visible { color: #a9322e; background: #fff6f5; }
+.user-menu:focus-visible .user-menu__name { outline: 2px solid #8eace8; outline-offset: 3px; border-radius: 2px; }
 .create-content { width: min(1200px, calc(100% - 56px)); margin: 0 auto; padding: 22px 0 24px; }
 .create-breadcrumb { display: flex; gap: 8px; color: #8a94a5; font-size: 10px; }
 .create-breadcrumb a { color: inherit; text-decoration: none; }
