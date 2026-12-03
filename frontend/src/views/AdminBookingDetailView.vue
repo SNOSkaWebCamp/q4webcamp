@@ -22,6 +22,9 @@ const cancelConfirmationOpen = ref(false);
 const revertConfirmationOpen = ref(false);
 const checkoutConfirmationOpen = ref(false);
 const recheckInConfirmationOpen = ref(false);
+const confirmedRollbackOpen = ref(false);
+const confirmedCancelOpen = ref(false);
+const checkedOutCancelOpen = ref(false);
 const today = new Date();
 const todayString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
@@ -67,6 +70,12 @@ async function loadBooking(): Promise<void> {
   errorMessage.value = "";
   actionError.value = "";
   actionMessage.value = "";
+  confirmedRollbackOpen.value = false;
+  confirmedCancelOpen.value = false;
+  checkedOutCancelOpen.value = false;
+  revertConfirmationOpen.value = false;
+  checkoutConfirmationOpen.value = false;
+  recheckInConfirmationOpen.value = false;
   timelineBoxes.value = [];
   availabilityError.value = "";
   try {
@@ -112,17 +121,21 @@ function actionErrorText(error: unknown): string {
   return message;
 }
 
-async function setBookingStatus(status: "CHECKED_IN" | "CONFIRMED" | "CHECKED_OUT", successMessage: string): Promise<void> {
+async function setBookingStatus(status: "PENDING" | "CONFIRMED" | "CHECKED_IN" | "CHECKED_OUT" | "CANCELLED", successMessage: string): Promise<void> {
   if (!booking.value || savingStatus.value) return;
   savingStatus.value = true;
   actionError.value = "";
   actionMessage.value = "";
   try {
     booking.value = await updateBookingStatus(booking.value.id, status);
+    if (booking.value.boxId === null) box.value = null;
     cancelConfirmationOpen.value = false;
     revertConfirmationOpen.value = false;
     checkoutConfirmationOpen.value = false;
     recheckInConfirmationOpen.value = false;
+    confirmedRollbackOpen.value = false;
+    confirmedCancelOpen.value = false;
+    checkedOutCancelOpen.value = false;
     actionMessage.value = successMessage;
   } catch (error) {
     actionError.value = actionErrorText(error);
@@ -321,7 +334,23 @@ watch(() => route.params.id, () => void loadBooking(), { immediate: true });
             </p>
             <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
             <p class="action-description">После заселения backend создаст ежедневные задачи по уходу для этого проживания.</p>
-            <div class="pending-actions__buttons">
+            <div v-if="confirmedRollbackOpen" class="cancel-confirmation" role="group" aria-label="Возврат брони в новые">
+              <span>Вернуть бронь в статус «Новая»? Назначенный бокс будет снят.</span>
+              <button type="button" class="primary-button" :disabled="savingStatus" @click="setBookingStatus('PENDING', 'Бронь возвращена в статус «Новая», назначение бокса снято.')">
+                {{ savingStatus ? "Обновляем…" : "Да, вернуть" }}
+              </button>
+              <button type="button" class="secondary-button" :disabled="savingStatus" @click="confirmedRollbackOpen = false">Оставить подтверждённой</button>
+            </div>
+            <div v-else-if="confirmedCancelOpen" class="cancel-confirmation" role="group" aria-label="Подтверждение отмены брони">
+              <span>Отменить подтверждённую бронь? Запись останется в системе со статусом «Отменена».</span>
+              <button type="button" class="danger-button" :disabled="savingStatus" @click="setBookingStatus('CANCELLED', 'Бронь отменена. Запись сохранена в системе.')">
+                {{ savingStatus ? "Отменяем…" : "Да, отменить" }}
+              </button>
+              <button type="button" class="secondary-button" :disabled="savingStatus" @click="confirmedCancelOpen = false">Назад</button>
+            </div>
+            <div v-else class="pending-actions__buttons">
+              <button type="button" class="secondary-button" :disabled="savingStatus" @click="confirmedRollbackOpen = true">Вернуть в новые</button>
+              <button type="button" class="danger-button danger-button--quiet" :disabled="savingStatus" @click="confirmedCancelOpen = true">Отменить бронь</button>
               <button
                 type="button"
                 class="primary-button"
@@ -370,11 +399,25 @@ watch(() => route.params.id, () => void loadBooking(), { immediate: true });
               </button>
               <button type="button" class="secondary-button" :disabled="savingStatus" @click="recheckInConfirmationOpen = false">Оставить выселенной</button>
             </div>
+            <div v-else-if="checkedOutCancelOpen" class="cancel-confirmation" role="group" aria-label="Подтверждение отмены выселенной брони">
+              <span>Перевести запись в статус «Отменена»? Бронь останется в системе, она не будет удалена.</span>
+              <button type="button" class="danger-button" :disabled="savingStatus" @click="setBookingStatus('CANCELLED', 'Бронь отмечена как отменённая. Запись сохранена в системе.')">
+                {{ savingStatus ? "Обновляем…" : "Да, изменить статус" }}
+              </button>
+              <button type="button" class="secondary-button" :disabled="savingStatus" @click="checkedOutCancelOpen = false">Назад</button>
+            </div>
             <div v-else class="pending-actions__buttons">
               <button type="button" class="secondary-button" :disabled="savingStatus" @click="recheckInConfirmationOpen = true">
                 Вернуть в заселённые
               </button>
+              <button type="button" class="danger-button danger-button--quiet" :disabled="savingStatus" @click="checkedOutCancelOpen = true">
+                Отметить бронь отменённой
+              </button>
             </div>
+          </section>
+          <section v-else-if="booking.status === 'CANCELLED'" class="cancelled-state" aria-label="Отменённая бронь">
+            <h2>Бронь отменена</h2>
+            <p>Запись сохранена в системе. Backend не разрешает дальнейшие переходы статуса и физическое удаление через этот сценарий.</p>
           </section>
           <p v-else class="read-only-note">Карточка доступна только для просмотра.</p>
         </article>
@@ -411,6 +454,9 @@ h1 { margin: 0; font-size: 28px; }
 .comment-section { padding: 20px 22px; border-top: 1px solid #e8ebf0; }
 .comment-section p { margin: 9px 0 0; padding: 13px; border-radius: 8px; color: #3d4a60; background: #f6f7fa; font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
 .pending-actions { padding: 22px; border-top: 1px solid #e8ebf0; }
+.cancelled-state { padding: 22px; border-top: 1px solid #e8ebf0; background: #fbfcfd; }
+.cancelled-state h2 { margin: 0 0 7px; color: #a9322e; font-size: 15px; }
+.cancelled-state p { margin: 0; color: #748096; font-size: 12px; line-height: 1.5; }
 .pending-actions h2 { margin: 0 0 7px; font-size: 16px; }
 .action-description { margin: 0 0 16px; color: #748096; font-size: 12px; line-height: 1.5; }
 .box-picker { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
@@ -436,5 +482,5 @@ h1 { margin: 0; font-size: 28px; }
 .detail-state { padding: 48px 16px; color: #748096; text-align: center; font-size: 13px; }
 .detail-error { padding: 18px; border-radius: 9px; color: #a9322e; background: #fff0ef; font-size: 13px; }
 .detail-error button { border: 0; padding: 0; color: inherit; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; }
-@media (max-width: 600px) { .booking-detail-page { width: calc(100% - 28px); padding-top: 28px; } h1 { font-size: 23px; } .detail-grid { grid-template-columns: 1fr; gap: 18px; padding: 20px 16px; } .detail-section--pet,.comment-section,.pending-actions { padding-right: 16px; padding-left: 16px; } .read-only-note { padding-right: 16px; padding-left: 16px; } .box-picker { align-items: stretch; flex-direction: column; } .box-picker select { width: 100%; } .pending-actions__buttons > button { flex: 1 1 100%; } }
+@media (max-width: 600px) { .booking-detail-page { width: calc(100% - 28px); padding-top: 28px; } h1 { font-size: 23px; } .detail-grid { grid-template-columns: 1fr; gap: 18px; padding: 20px 16px; } .detail-section--pet,.comment-section,.pending-actions,.cancelled-state { padding-right: 16px; padding-left: 16px; } .read-only-note { padding-right: 16px; padding-left: 16px; } .box-picker { align-items: stretch; flex-direction: column; } .box-picker select { width: 100%; } .pending-actions__buttons > button { flex: 1 1 100%; } }
 </style>
