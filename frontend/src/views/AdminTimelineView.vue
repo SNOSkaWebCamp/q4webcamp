@@ -99,8 +99,8 @@ function bookingStyle(booking: TimelineBooking): Record<string, string> {
   const firstDay = localDate(booking.checkInDate);
   const lastDay = localDate(booking.checkOutDate);
   const startIndex = Math.max(0, Math.round((firstDay.getTime() - start.getTime()) / 86400000));
-  const endIndex = Math.min(10, Math.round((lastDay.getTime() - start.getTime()) / 86400000));
-  const width = Math.max(1, endIndex - startIndex);
+  const endIndex = Math.min(9, Math.round((lastDay.getTime() - start.getTime()) / 86400000));
+  const width = Math.max(1, endIndex - startIndex + 1);
   return {
     left: `${startIndex * 10}%`,
     width: `${width * 10}%`,
@@ -221,7 +221,7 @@ function shiftPage(direction: number): void {
               ></div>
               <div v-if="todayIndex >= 0" class="today-line" :style="{ left: `${(todayIndex + 0.5) * 10}%` }"></div>
               <div
-                v-for="booking in box.bookings.filter((item) => item.status !== 'CANCELLED' && item.checkInDate <= requestTo && item.checkOutDate > requestFrom)"
+                v-for="booking in box.bookings.filter((item) => item.status !== 'CANCELLED' && item.checkInDate <= requestTo && item.checkOutDate >= requestFrom)"
                 :key="booking.id"
                 :class="['booking-bar', statusClass(booking.status)]"
                 :style="bookingStyle(booking)"
