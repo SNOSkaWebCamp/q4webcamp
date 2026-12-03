@@ -2,13 +2,12 @@
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import AdminShell from "../components/AdminShell.vue";
-import { getBooking, getBox, getDashboard, getPet, getTimeline, updateBookingStatus, type BookingRecord, type BookingStatus, type BoxRecord, type DashboardGuest, type PetRecord, type TimelineBox } from "../api/crm";
+import { getBooking, getBox, getPet, getTimeline, updateBookingStatus, type BookingRecord, type BookingStatus, type BoxRecord, type PetRecord, type TimelineBox } from "../api/crm";
 
 const route = useRoute();
 const booking = ref<BookingRecord | null>(null);
 const pet = ref<PetRecord | null>(null);
 const box = ref<BoxRecord | null>(null);
-const ownerDetails = ref<DashboardGuest | null>(null);
 const loading = ref(false);
 const errorMessage = ref("");
 const actionError = ref("");
@@ -84,19 +83,6 @@ async function loadBooking(): Promise<void> {
     pet.value = await getPet(loadedBooking.petId);
     box.value = loadedBooking.boxId === null ? null : await getBox(loadedBooking.boxId);
 
-    if (["CONFIRMED", "CHECKED_IN", "CHECKED_OUT"].includes(loadedBooking.status)) {
-      const ownerDate = loadedBooking.status === "CHECKED_OUT"
-        ? loadedBooking.checkOutDate
-        : loadedBooking.checkInDate;
-      try {
-        const dashboard = await getDashboard(ownerDate);
-        ownerDetails.value = dashboard.guests.find((guest) => guest.bookingId === loadedBooking.id) ?? null;
-      } catch {
-        ownerDetails.value = null;
-      }
-    } else {
-      ownerDetails.value = null;
-    }
     if (loadedBooking.status === "PENDING") await loadAvailability();
     else selectedBoxId.value = "";
   } catch (error) {
@@ -256,15 +242,16 @@ watch(() => route.params.id, () => void loadBooking(), { immediate: true });
               <span class="field-label">Питомец</span>
               <h2>{{ pet.name }}</h2>
               <p>{{ petTypeLabel(pet.type) }}<template v-if="pet.breed"> · {{ pet.breed }}</template></p>
+              <p v-if="pet.birthDate">Дата рождения: {{ pet.birthDate }}</p>
             </div>
           </section>
 
           <div class="detail-grid">
             <section class="detail-section">
               <span class="field-label">Владелец</span>
-              <strong>{{ ownerDetails?.ownerName || `Владелец #${pet.ownerId}` }}</strong>
-              <a v-if="ownerDetails?.ownerPhone" :href="`tel:${ownerDetails.ownerPhone}`">{{ ownerDetails.ownerPhone }}</a>
-              <small v-else>Контакт не возвращён API для этой брони</small>
+              <strong>{{ booking.ownerName || `Владелец #${pet.ownerId}` }}</strong>
+              <a v-if="booking.ownerPhone" :href="`tel:${booking.ownerPhone}`">{{ booking.ownerPhone }}</a>
+              <small v-else>Контакт владельца недоступен</small>
             </section>
             <section class="detail-section">
               <span class="field-label">Даты проживания</span>
@@ -275,6 +262,7 @@ watch(() => route.params.id, () => void loadBooking(), { immediate: true });
               <span class="field-label">Назначенный бокс</span>
               <strong>{{ box?.name || (booking.boxId === null ? "Не назначен" : `Бокс #${booking.boxId}`) }}</strong>
               <small v-if="box">{{ petTypeLabel(box.boxType) }} · размер {{ box.size }}<template v-if="!box.isActive"> · неактивен</template></small>
+              <small v-if="booking.preferredBoxSize">Предпочтительно: {{ ({ S: "Малый · S", M: "Средний · M", L: "Большой · L" })[booking.preferredBoxSize] }}</small>
             </section>
             <section class="detail-section">
               <span class="field-label">Статус брони</span>

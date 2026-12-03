@@ -1,6 +1,7 @@
 package com.q4webcamp.features.booking.model
 
 import kotlinx.serialization.Serializable
+import com.q4webcamp.features.box.model.BoxSize
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
@@ -21,5 +22,6 @@ data class Booking(
     val checkOutDate: LocalDate,
     val status: BookingStatus,
     val createdAt: OffsetDateTime,
-    val ownerComment: String? = null
+    val ownerComment: String? = null,
+    val preferredBoxSize: BoxSize? = null
 )

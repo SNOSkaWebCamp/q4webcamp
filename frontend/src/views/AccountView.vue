@@ -21,7 +21,7 @@ function logout(): void {
         <div><dt>Электронная почта</dt><dd>{{ authSession.user?.email }}</dd></div>
         <div><dt>Роль</dt><dd>{{ authSession.user?.role === "OWNER" ? "Владелец питомца" : authSession.user?.role }}</dd></div>
       </dl>
-      <RouterLink v-if="authSession.user?.role === 'OWNER'" class="pets-link" to="/owner/pets">Мои питомцы</RouterLink>
+      <RouterLink v-if="authSession.user?.role === 'OWNER'" class="pets-link" to="/owner/bookings">Перейти к заявкам</RouterLink>
       <button class="secondary-button" type="button" @click="logout">Выйти из аккаунта</button>
     </div>
   </AuthShell>

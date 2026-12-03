@@ -9,6 +9,7 @@ data class CreatePetRequest(
     val name: String,
     val type: PetType,
     val breed: String? = null,
+    val birthDate: String? = null,
     val dietRestrictions: String? = null,
     val careInstructions: String? = null,
     val feedingTimes: List<String> = emptyList()
@@ -21,6 +22,7 @@ data class PetResponse(
     val name: String,
     val type: PetType,
     val breed: String? = null,
+    val birthDate: String? = null,
     val dietRestrictions: String? = null,
     val careInstructions: String? = null,
     val feedingTimes: List<String> = emptyList()
@@ -32,6 +34,7 @@ fun Pet.toResponse(): PetResponse = PetResponse(
     name = this.name,
     type = this.type,
     breed = this.breed,
+    birthDate = this.birthDate?.toString(),
     dietRestrictions = this.dietRestrictions,
     careInstructions = this.careInstructions,
     feedingTimes = this.feedingTimes

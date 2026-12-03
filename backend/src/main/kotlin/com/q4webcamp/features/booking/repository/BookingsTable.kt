@@ -15,6 +15,7 @@ object BookingsTable : Table("bookings") {
     val checkOutDate = date("check_out_date")
     val status = varchar("status", 20).default("PENDING")
     val ownerComment = text("owner_comment").nullable()
+    val preferredBoxSize = varchar("preferred_box_size", 1).nullable()
     val createdAt = timestampWithTimeZone("created_at")
         .defaultExpression(CurrentTimestampWithTimeZone)
 
