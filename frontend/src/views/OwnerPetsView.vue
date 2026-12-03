@@ -97,6 +97,10 @@ onMounted(() => void loadPets());
   <div class="owner-app">
     <header class="owner-header">
       <RouterLink to="/owner/pets" class="brand">ZooCRM</RouterLink>
+      <nav class="owner-nav" aria-label="Разделы владельца">
+        <RouterLink to="/owner/pets" active-class="is-active">Мои питомцы</RouterLink>
+        <RouterLink to="/owner/bookings" active-class="is-active">Мои бронирования</RouterLink>
+      </nav>
       <div class="owner-identity">
         <span>{{ authSession.user?.fullName || "Владелец" }}</span>
         <button type="button" @click="logout">Выйти</button>
@@ -193,6 +197,9 @@ onMounted(() => void loadPets());
 .owner-app { min-height: 100vh; color: #202a3a; background: #f7f8fb; font-family: Arial, Helvetica, sans-serif; }
 .owner-header { display: flex; height: 72px; justify-content: space-between; align-items: center; padding: 0 max(24px, calc((100% - 1120px) / 2)); border-bottom: 1px solid #e3e7ed; background: #fff; }
 .brand { color: #202a3a; font-size: 20px; font-weight: 700; text-decoration: none; }
+.owner-nav { display: flex; align-self: stretch; gap: 24px; }
+.owner-nav a { display: flex; align-items: center; border-bottom: 2px solid transparent; color: #657187; font-size: 13px; text-decoration: none; }
+.owner-nav a.is-active { border-color: #202a3a; color: #202a3a; font-weight: 700; }
 .owner-identity { display: flex; align-items: center; gap: 18px; color: #485368; font-size: 13px; }
 .owner-identity button,.error-state button { border: 0; padding: 7px 0; color: #315fc9; background: transparent; font: inherit; cursor: pointer; }
 .pets-page { width: min(1120px, calc(100% - 48px)); margin: 0 auto; padding: 42px 0 56px; }
@@ -244,5 +251,6 @@ h1 { margin: 0; color: #202a3a; font-size: 29px; }
 .empty-icon { margin: 0 auto; border-radius: 50%; font-size: 23px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 @media (max-width: 800px) { .pet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .owner-header { height: 64px; padding: 0 16px; } .owner-identity { gap: 10px; font-size: 12px; } .pets-page { width: calc(100% - 28px); padding-top: 28px; } .page-heading { align-items: stretch; flex-direction: column; } h1 { font-size: 25px; } .search-field input { width: 100%; } .heading-actions { align-items: stretch; flex-direction: column; } .form-grid { grid-template-columns: 1fr; } .wide-field { grid-column: auto; } .feeding-editor label { width: 100%; } .feeding-hint { align-self: auto; } .pet-grid { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .owner-header { height: auto; min-height: 64px; padding: 10px 16px; flex-wrap: wrap; gap: 8px; } .owner-nav { order: 3; width: 100%; height: 38px; gap: 20px; } .owner-identity { margin-left: auto; gap: 10px; font-size: 12px; } }
+@media (max-width: 560px) { .pets-page { width: calc(100% - 28px); padding-top: 28px; } .page-heading { align-items: stretch; flex-direction: column; } h1 { font-size: 25px; } .search-field input { width: 100%; } .heading-actions { align-items: stretch; flex-direction: column; } .form-grid { grid-template-columns: 1fr; } .wide-field { grid-column: auto; } .feeding-editor label { width: 100%; } .feeding-hint { align-self: auto; } .pet-grid { grid-template-columns: 1fr; } }
 </style>
