@@ -19,6 +19,9 @@ const availabilityError = ref("");
 const timelineBoxes = ref<TimelineBox[]>([]);
 const selectedBoxId = ref("");
 const cancelConfirmationOpen = ref(false);
+const revertConfirmationOpen = ref(false);
+const today = new Date();
+const todayString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
 const suitableBoxes = computed(() => timelineBoxes.value.filter((candidate) =>
   candidate.isActive && candidate.boxType === pet.value?.type,
@@ -94,6 +97,9 @@ async function loadBooking(): Promise<void> {
 
 function actionErrorText(error: unknown): string {
   const message = error instanceof Error ? error.message : "Не удалось изменить бронь.";
+  if (/CHECK_IN_TOO_EARLY|не раньше даты заезда/i.test(message)) {
+    return "Заселить питомца можно не раньше даты заезда.";
+  }
   if (/BOOKING_STATUS_CHANGED|INVALID_STATUS_TRANSITION/i.test(message)) {
     return "Статус брони уже изменился. Обновите карточку и повторите действие.";
   }
@@ -102,6 +108,23 @@ function actionErrorText(error: unknown): string {
   if (/BOX_NOT_FOUND/i.test(message)) return "Бокс больше не найден. Обновите список боксов.";
   if (/занят|занято|конфликт|overlap|occupied/i.test(message)) return "Бокс занят на выбранные даты. Выберите другой бокс.";
   return message;
+}
+
+async function setBookingStatus(status: "CHECKED_IN" | "CONFIRMED", successMessage: string): Promise<void> {
+  if (!booking.value || savingStatus.value) return;
+  savingStatus.value = true;
+  actionError.value = "";
+  actionMessage.value = "";
+  try {
+    booking.value = await updateBookingStatus(booking.value.id, status);
+    cancelConfirmationOpen.value = false;
+    revertConfirmationOpen.value = false;
+    actionMessage.value = successMessage;
+  } catch (error) {
+    actionError.value = actionErrorText(error);
+  } finally {
+    savingStatus.value = false;
+  }
 }
 
 async function confirmBooking(): Promise<void> {
@@ -282,6 +305,43 @@ watch(() => route.params.id, () => void loadBooking(), { immediate: true });
               </button>
               <button type="button" class="primary-button" :disabled="savingStatus || timelineLoading || Boolean(availabilityError) || !selectedBoxId || !suitableBoxes.some((candidate) => candidate.id === Number(selectedBoxId) && !isBoxBusy(candidate))" @click="confirmBooking">
                 {{ savingStatus ? "Подтверждаем…" : "Подтвердить бронь" }}
+              </button>
+            </div>
+          </section>
+          <section v-else-if="booking.status === 'CONFIRMED'" class="pending-actions" aria-label="Заселение питомца">
+            <h2>Заселение</h2>
+            <p class="action-description">
+              {{ booking.checkInDate > todayString
+                ? `Заселение будет доступно с ${formatDate(booking.checkInDate)}.`
+                : "Можно отметить фактическое заселение питомца." }}
+            </p>
+            <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
+            <p class="action-description">После заселения backend создаст ежедневные задачи по уходу для этого проживания.</p>
+            <div class="pending-actions__buttons">
+              <button
+                type="button"
+                class="primary-button"
+                :disabled="savingStatus || booking.checkInDate > todayString"
+                @click="setBookingStatus('CHECKED_IN', 'Питомец заселён. Дашборд и таймлайн покажут обновлённый статус при следующей загрузке.')"
+              >
+                {{ savingStatus ? "Заселяем…" : "Заселить питомца" }}
+              </button>
+            </div>
+          </section>
+          <section v-else-if="booking.status === 'CHECKED_IN'" class="pending-actions" aria-label="Возврат статуса брони">
+            <h2>Бронь заселённого питомца</h2>
+            <p class="action-description">Если заселение отмечено ошибочно, можно вернуть бронь в статус «Подтверждена». Созданные задачи ухода при этом сохранятся.</p>
+            <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
+            <div v-if="revertConfirmationOpen" class="cancel-confirmation" role="group" aria-label="Подтверждение возврата статуса">
+              <span>Вернуть бронь в статус «Подтверждена»? Задачи ухода останутся в списке.</span>
+              <button type="button" class="primary-button" :disabled="savingStatus" @click="setBookingStatus('CONFIRMED', 'Статус брони возвращён на «Подтверждена».')">
+                {{ savingStatus ? "Обновляем…" : "Да, вернуть статус" }}
+              </button>
+              <button type="button" class="secondary-button" :disabled="savingStatus" @click="revertConfirmationOpen = false">Оставить как есть</button>
+            </div>
+            <div v-else class="pending-actions__buttons">
+              <button type="button" class="secondary-button" :disabled="savingStatus" @click="revertConfirmationOpen = true">
+                Вернуть в подтверждённые
               </button>
             </div>
           </section>
