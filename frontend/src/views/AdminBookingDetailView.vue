@@ -20,6 +20,8 @@ const timelineBoxes = ref<TimelineBox[]>([]);
 const selectedBoxId = ref("");
 const cancelConfirmationOpen = ref(false);
 const revertConfirmationOpen = ref(false);
+const checkoutConfirmationOpen = ref(false);
+const recheckInConfirmationOpen = ref(false);
 const today = new Date();
 const todayString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
@@ -110,7 +112,7 @@ function actionErrorText(error: unknown): string {
   return message;
 }
 
-async function setBookingStatus(status: "CHECKED_IN" | "CONFIRMED", successMessage: string): Promise<void> {
+async function setBookingStatus(status: "CHECKED_IN" | "CONFIRMED" | "CHECKED_OUT", successMessage: string): Promise<void> {
   if (!booking.value || savingStatus.value) return;
   savingStatus.value = true;
   actionError.value = "";
@@ -119,6 +121,8 @@ async function setBookingStatus(status: "CHECKED_IN" | "CONFIRMED", successMessa
     booking.value = await updateBookingStatus(booking.value.id, status);
     cancelConfirmationOpen.value = false;
     revertConfirmationOpen.value = false;
+    checkoutConfirmationOpen.value = false;
+    recheckInConfirmationOpen.value = false;
     actionMessage.value = successMessage;
   } catch (error) {
     actionError.value = actionErrorText(error);
@@ -330,7 +334,7 @@ watch(() => route.params.id, () => void loadBooking(), { immediate: true });
           </section>
           <section v-else-if="booking.status === 'CHECKED_IN'" class="pending-actions" aria-label="Возврат статуса брони">
             <h2>Бронь заселённого питомца</h2>
-            <p class="action-description">Если заселение отмечено ошибочно, можно вернуть бронь в статус «Подтверждена». Созданные задачи ухода при этом сохранятся.</p>
+            <p class="action-description">Отметьте фактическое выселение или верните бронь в предыдущий статус, если заселение было отмечено ошибочно. Даты проживания и задачи ухода не изменяются.</p>
             <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
             <div v-if="revertConfirmationOpen" class="cancel-confirmation" role="group" aria-label="Подтверждение возврата статуса">
               <span>Вернуть бронь в статус «Подтверждена»? Задачи ухода останутся в списке.</span>
@@ -339,9 +343,36 @@ watch(() => route.params.id, () => void loadBooking(), { immediate: true });
               </button>
               <button type="button" class="secondary-button" :disabled="savingStatus" @click="revertConfirmationOpen = false">Оставить как есть</button>
             </div>
+            <div v-else-if="checkoutConfirmationOpen" class="cancel-confirmation" role="group" aria-label="Подтверждение выселения">
+              <span>Отметить питомца как выселенного? Даты брони останутся без изменений.</span>
+              <button type="button" class="primary-button" :disabled="savingStatus" @click="setBookingStatus('CHECKED_OUT', 'Питомец отмечен как выселенный. Даты брони не менялись.')">
+                {{ savingStatus ? "Обновляем…" : "Подтвердить выселение" }}
+              </button>
+              <button type="button" class="secondary-button" :disabled="savingStatus" @click="checkoutConfirmationOpen = false">Назад</button>
+            </div>
             <div v-else class="pending-actions__buttons">
+              <button type="button" class="primary-button" :disabled="savingStatus" @click="checkoutConfirmationOpen = true">
+                Выселить питомца
+              </button>
               <button type="button" class="secondary-button" :disabled="savingStatus" @click="revertConfirmationOpen = true">
                 Вернуть в подтверждённые
+              </button>
+            </div>
+          </section>
+          <section v-else-if="booking.status === 'CHECKED_OUT'" class="pending-actions" aria-label="Возврат выселенного питомца">
+            <h2>Питомец выселен</h2>
+            <p class="action-description">Дата заезда и выезда сохранены без изменений. Если выселение было отмечено ошибочно, backend разрешает вернуть статус в «Заселён».</p>
+            <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
+            <div v-if="recheckInConfirmationOpen" class="cancel-confirmation" role="group" aria-label="Подтверждение возврата в заселённые">
+              <span>Вернуть бронь в статус «Заселён»?</span>
+              <button type="button" class="primary-button" :disabled="savingStatus" @click="setBookingStatus('CHECKED_IN', 'Статус брони возвращён на «Заселён».')">
+                {{ savingStatus ? "Обновляем…" : "Да, вернуть статус" }}
+              </button>
+              <button type="button" class="secondary-button" :disabled="savingStatus" @click="recheckInConfirmationOpen = false">Оставить выселенной</button>
+            </div>
+            <div v-else class="pending-actions__buttons">
+              <button type="button" class="secondary-button" :disabled="savingStatus" @click="recheckInConfirmationOpen = true">
+                Вернуть в заселённые
               </button>
             </div>
           </section>
