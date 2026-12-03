@@ -82,6 +82,12 @@ export interface BoxRecord {
   isActive: boolean;
 }
 
+export interface CreateBoxInput {
+  name: string;
+  size: BoxRecord["size"];
+  boxType: PetType;
+}
+
 export interface DailyTask {
   id: number;
   bookingId: number;
@@ -217,6 +223,24 @@ export async function getBoxes(): Promise<BoxRecord[]> {
   const data = await response.json().catch(() => ({})) as BoxRecord[] & ApiError;
   if (!response.ok) {
     throw new Error(data.message || "Не удалось загрузить список боксов.");
+  }
+  return data;
+}
+
+export async function createBox(input: CreateBoxInput): Promise<BoxRecord> {
+  const token = getAccessToken();
+  const response = await fetch("/api/v1/boxes", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(input),
+  });
+  const data = await response.json().catch(() => ({})) as BoxRecord & ApiError;
+  if (!response.ok) {
+    throw new Error(data.message || "Не удалось создать бокс.");
   }
   return data;
 }
