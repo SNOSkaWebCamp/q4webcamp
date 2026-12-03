@@ -161,14 +161,18 @@ class AuthService(
     }
 
     suspend fun login(request: LoginRequest): AuthResponse {
-        val cleanEmail = request.email.trim().lowercase()
+        val identifier = request.email.trim()
 
         val user = DatabaseFactory.dbQuery {
-            userRepository.findByEmail(cleanEmail)
+            if (identifier.contains("@")) {
+                userRepository.findByEmail(identifier.lowercase())
+            } else {
+                userRepository.findByPhone(identifier)
+            }
         } ?: throw AppException(
             HttpStatusCode.Unauthorized,
             "INVALID_CREDENTIALS",
-            "Неверный логин или пароль"
+            "Неверный номер телефона или пароль"
         )
 
         if (!user.isActive) {
@@ -184,7 +188,7 @@ class AuthService(
             throw AppException(
                 HttpStatusCode.Unauthorized,
                 "INVALID_CREDENTIALS",
-                "Неверный логин или пароль"
+                "Неверный номер телефона или пароль"
             )
         }
 

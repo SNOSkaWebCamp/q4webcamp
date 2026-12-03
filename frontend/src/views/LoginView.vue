@@ -7,7 +7,7 @@ import AuthField from "../components/AuthField.vue";
 import { login } from "../api/auth";
 import { establishSession } from "../api/session";
 
-const email = ref("");
+const phone = ref("");
 const router = useRouter();
 const password = ref("");
 const busy = ref(false);
@@ -17,11 +17,11 @@ async function submit(): Promise<void> {
   errorMessage.value = "";
   busy.value = true;
   try {
-    const result = await login(email.value, password.value);
+    const result = await login(phone.value, password.value);
     establishSession(result);
     await router.replace(result.user.role === "ADMIN" ? "/admin/timeline" : "/account");
   } catch {
-    errorMessage.value = "Неверная почта или пароль";
+    errorMessage.value = "Неверный номер телефона или пароль";
   } finally {
     busy.value = false;
   }
@@ -32,12 +32,12 @@ async function submit(): Promise<void> {
   <AuthShell title="Авторизация">
     <form class="auth-form login-form" @submit.prevent="submit">
       <AuthField
-        v-model="email"
-        label="Почта"
-        name="email"
-        type="email"
-        autocomplete="username"
-        placeholder="Введите почту"
+        v-model="phone"
+        label="Номер телефона"
+        name="phone"
+        type="tel"
+        autocomplete="tel"
+        placeholder="Введите номер телефона"
         :invalid="Boolean(errorMessage)"
         :error="errorMessage"
         required

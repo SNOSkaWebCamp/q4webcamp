@@ -22,6 +22,16 @@ class ExposedUserRepository : UserRepository {
             ?.let { toUser(it) }
     }
 
+    override fun findByPhone(phone: String): User? {
+        val cleanPhone = phone.trim()
+
+        return UsersTable
+            .selectAll()
+            .where { UsersTable.phone eq cleanPhone }
+            .singleOrNull()
+            ?.let { toUser(it) }
+    }
+
     override fun findById(id: Int): User? {
         return UsersTable
             .selectAll()

@@ -55,10 +55,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
-export function login(email: string, password: string): Promise<AuthResponse> {
+export function login(identifier: string, password: string): Promise<AuthResponse> {
   return request<AuthResponse>("/login", {
     method: "POST",
-    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+    body: JSON.stringify({ email: identifier.trim(), password }),
   });
 }
 
