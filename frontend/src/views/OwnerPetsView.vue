@@ -16,6 +16,7 @@ const createSuccess = ref("");
 const petName = ref("");
 const petType = ref<PetType | "">("");
 const petBreed = ref("");
+const petBirthDate = ref("");
 const petDiet = ref("");
 const petCare = ref("");
 const feedingTimes = ref<string[]>([]);
@@ -53,6 +54,7 @@ function closeCreateForm(): void {
   petName.value = "";
   petType.value = "";
   petBreed.value = "";
+  petBirthDate.value = "";
   petDiet.value = "";
   petCare.value = "";
   feedingTimes.value = [];
@@ -76,6 +78,7 @@ async function savePet(): Promise<void> {
       name: cleanName,
       type: petType.value,
       breed: petBreed.value.trim() || null,
+      birthDate: petBirthDate.value || null,
       dietRestrictions: petDiet.value.trim() || null,
       careInstructions: petCare.value.trim() || null,
       feedingTimes: [...feedingTimes.value].sort(),
@@ -95,17 +98,18 @@ onMounted(() => void loadPets());
 
 <template>
   <div class="owner-app">
-    <header class="owner-header">
-      <RouterLink to="/owner/pets" class="brand">ZooCRM</RouterLink>
+    <aside class="owner-sidebar">
+      <RouterLink to="/owner/bookings" class="brand">ZooCRM</RouterLink>
       <nav class="owner-nav" aria-label="Разделы владельца">
-        <RouterLink to="/owner/pets" active-class="is-active">Мои питомцы</RouterLink>
-        <RouterLink to="/owner/bookings" active-class="is-active">Мои бронирования</RouterLink>
+        <RouterLink :to="{ name: 'owner-bookings', query: { new: '1' } }">Новая заявка</RouterLink>
+        <RouterLink to="/owner/bookings">Мои заявки</RouterLink>
+        <RouterLink :to="{ name: 'owner-bookings', query: { reports: '1' } }">Отчёты по питомцам</RouterLink>
       </nav>
       <div class="owner-identity">
         <span>{{ authSession.user?.fullName || "Владелец" }}</span>
         <button type="button" @click="logout">Выйти</button>
       </div>
-    </header>
+    </aside>
 
     <main class="pets-page">
       <div class="page-heading">
@@ -131,6 +135,7 @@ onMounted(() => void loadPets());
           <label>Кличка<input v-model="petName" required maxlength="50" autocomplete="off" placeholder="Например, Ричи"></label>
           <label>Тип животного<select v-model="petType" required><option disabled value="">Выберите тип</option><option value="CAT">Кошка</option><option value="DOG">Собака</option></select></label>
           <label>Порода<input v-model="petBreed" maxlength="50" placeholder="Необязательно"></label>
+          <label>Дата рождения<input v-model="petBirthDate" type="date" :max="new Date().toISOString().slice(0, 10)"></label>
           <label class="wide-field">Особенности питания<textarea v-model="petDiet" maxlength="2000" rows="2" placeholder="Аллергии, ограничения и предпочтения"></textarea></label>
           <label class="wide-field">Инструкции по уходу<textarea v-model="petCare" maxlength="2000" rows="2" placeholder="Лекарства, привычки и другие важные детали"></textarea></label>
         </div>
@@ -173,6 +178,7 @@ onMounted(() => void loadPets());
           <h2>{{ pet.name }}</h2>
           <p class="breed">{{ pet.breed || "Порода не указана" }}</p>
           <dl>
+            <div v-if="pet.birthDate"><dt>Дата рождения</dt><dd>{{ pet.birthDate }}</dd></div>
             <div v-if="pet.feedingTimes.length">
               <dt>Время кормления</dt>
               <dd>{{ pet.feedingTimes.join(", ") }}</dd>
@@ -194,15 +200,13 @@ onMounted(() => void loadPets());
 </template>
 
 <style scoped>
-.owner-app { min-height: 100vh; color: #202a3a; background: #f7f8fb; font-family: Arial, Helvetica, sans-serif; }
-.owner-header { display: flex; height: 72px; justify-content: space-between; align-items: center; padding: 0 max(24px, calc((100% - 1120px) / 2)); border-bottom: 1px solid #e3e7ed; background: #fff; }
+.owner-app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; color: #202a3a; background: #f7f8fb; font-family: Arial, Helvetica, sans-serif; }
+.owner-sidebar { position: sticky; top: 0; display: flex; height: 100vh; flex-direction: column; padding: 26px 18px 20px; border-right: 1px solid #e3e7ed; background: #fff; }
 .brand { color: #202a3a; font-size: 20px; font-weight: 700; text-decoration: none; }
-.owner-nav { display: flex; align-self: stretch; gap: 24px; }
-.owner-nav a { display: flex; align-items: center; border-bottom: 2px solid transparent; color: #657187; font-size: 13px; text-decoration: none; }
-.owner-nav a.is-active { border-color: #202a3a; color: #202a3a; font-weight: 700; }
-.owner-identity { display: flex; align-items: center; gap: 18px; color: #485368; font-size: 13px; }
-.owner-identity button,.error-state button { border: 0; padding: 7px 0; color: #315fc9; background: transparent; font: inherit; cursor: pointer; }
-.pets-page { width: min(1120px, calc(100% - 48px)); margin: 0 auto; padding: 42px 0 56px; }
+.owner-nav { display: grid; gap: 6px; margin-top: 40px; }
+.owner-nav a { display: flex; min-height: 42px; align-items: center; padding: 0 12px; border-radius: 6px; color: #536078; font-size: 13px; text-decoration: none; }
+.owner-nav a:hover,.owner-nav a.is-active { color: #202a3a; background: #edf2fb; font-weight: 700; }
+.owner-identity { display: grid; gap: 8px; margin-top: auto; padding-top: 18px; border-top: 1px solid #edf0f4; color: #485368; font-size: 12px; }.pets-page { width: min(1120px, calc(100% - 48px)); margin: 0 auto; padding: 42px 0 56px; }
 .page-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 18px; }
 .eyebrow { margin: 0 0 7px; color: #748096; font-size: 11px; font-weight: 700; text-transform: uppercase; }
 h1 { margin: 0; color: #202a3a; font-size: 29px; }
@@ -251,6 +255,6 @@ h1 { margin: 0; color: #202a3a; font-size: 29px; }
 .empty-icon { margin: 0 auto; border-radius: 50%; font-size: 23px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 @media (max-width: 800px) { .pet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 700px) { .owner-header { height: auto; min-height: 64px; padding: 10px 16px; flex-wrap: wrap; gap: 8px; } .owner-nav { order: 3; width: 100%; height: 38px; gap: 20px; } .owner-identity { margin-left: auto; gap: 10px; font-size: 12px; } }
+@media (max-width: 620px) { .owner-app { grid-template-columns: 1fr; } .owner-sidebar { position: static; height: auto; gap: 14px; padding: 14px 16px; border-right: 0; border-bottom: 1px solid #e3e7ed; } .owner-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 0; } .owner-nav a { min-height: 34px; padding: 0 8px; font-size: 11px; } .owner-identity { display: flex; justify-content: space-between; align-items: center; margin-top: 0; padding-top: 10px; } }
 @media (max-width: 560px) { .pets-page { width: calc(100% - 28px); padding-top: 28px; } .page-heading { align-items: stretch; flex-direction: column; } h1 { font-size: 25px; } .search-field input { width: 100%; } .heading-actions { align-items: stretch; flex-direction: column; } .form-grid { grid-template-columns: 1fr; } .wide-field { grid-column: auto; } .feeding-editor label { width: 100%; } .feeding-hint { align-self: auto; } .pet-grid { grid-template-columns: 1fr; } }
 </style>

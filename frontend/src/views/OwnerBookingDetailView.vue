@@ -59,17 +59,18 @@ watch(() => route.params.id, () => void loadDetails());
 
 <template>
   <div class="owner-app">
-    <header class="owner-header">
-      <RouterLink to="/owner/pets" class="brand">ZooCRM</RouterLink>
+    <aside class="owner-sidebar">
+      <RouterLink to="/owner/bookings" class="brand">ZooCRM</RouterLink>
       <nav class="owner-nav" aria-label="Разделы владельца">
-        <RouterLink to="/owner/pets" active-class="is-active">Мои питомцы</RouterLink>
-        <RouterLink to="/owner/bookings" active-class="is-active">Мои бронирования</RouterLink>
+        <RouterLink :to="{ name: 'owner-bookings', query: { new: '1' } }">Новая заявка</RouterLink>
+        <RouterLink to="/owner/bookings" :class="{ 'is-active': route.name === 'owner-booking-detail' }">Мои заявки</RouterLink>
+        <RouterLink :to="booking ? { name: 'owner-care-report', params: { id: booking.id } } : { name: 'owner-bookings', query: { reports: '1' } }" :class="{ 'is-active': route.name === 'owner-care-report' }">Отчёты по питомцам</RouterLink>
       </nav>
       <div class="owner-identity"><span>{{ authSession.user?.fullName || "Владелец" }}</span><button type="button" @click="logout">Выйти</button></div>
-    </header>
+    </aside>
 
     <main class="detail-page">
-      <RouterLink class="back-link" to="/owner/bookings">← Все бронирования</RouterLink>
+      <RouterLink class="back-link" to="/owner/bookings">← К заявкам</RouterLink>
       <p v-if="loading" class="state-card">Загружаем данные заявки…</p>
       <div v-else-if="errorMessage" class="state-card error-state" role="alert"><span>{{ errorMessage }}</span><button type="button" @click="loadDetails">Повторить</button></div>
       <template v-else-if="booking && pet">
@@ -77,12 +78,14 @@ watch(() => route.params.id, () => void loadDetails());
         <section class="detail-card" aria-labelledby="stay-heading">
           <h2 id="stay-heading">Период проживания</h2>
           <dl class="stay-grid"><div><dt>Заезд</dt><dd>{{ formatDate(booking.checkInDate) }}</dd></div><div><dt>Выезд</dt><dd>{{ formatDate(booking.checkOutDate) }}</dd></div></dl>
+          <div v-if="booking.preferredBoxSize" class="comment-block"><h3>Предпочтительный размер бокса</h3><p>{{ ({ S: "Малый · S", M: "Средний · M", L: "Большой · L" })[booking.preferredBoxSize] }}</p></div>
           <div v-if="booking.ownerComment" class="comment-block"><h3>Комментарий к заявке</h3><p>{{ booking.ownerComment }}</p></div>
         </section>
         <section class="detail-card" aria-labelledby="pet-heading">
           <h2 id="pet-heading">Питомец</h2>
           <div class="pet-title"><span class="pet-avatar" aria-hidden="true">{{ pet.type === "DOG" ? "П" : "К" }}</span><div><h3>{{ pet.name }}</h3><p>{{ pet.type === "DOG" ? "Собака" : "Кошка" }}<template v-if="pet.breed"> · {{ pet.breed }}</template></p></div></div>
           <dl class="pet-details">
+            <div v-if="pet.birthDate"><dt>Дата рождения</dt><dd>{{ pet.birthDate }}</dd></div>
             <div v-if="pet.feedingTimes.length"><dt>Время кормления</dt><dd>{{ pet.feedingTimes.join(", ") }}</dd></div>
             <div v-if="pet.dietRestrictions"><dt>Особенности питания</dt><dd>{{ pet.dietRestrictions }}</dd></div>
             <div v-if="pet.careInstructions"><dt>Инструкции по уходу</dt><dd>{{ pet.careInstructions }}</dd></div>
@@ -94,15 +97,13 @@ watch(() => route.params.id, () => void loadDetails());
 </template>
 
 <style scoped>
-.owner-app { min-height: 100vh; color: #202a3a; background: #f7f8fb; font-family: Arial, Helvetica, sans-serif; }
-.owner-header { display: flex; height: 72px; justify-content: space-between; align-items: center; padding: 0 max(24px, calc((100% - 1120px) / 2)); border-bottom: 1px solid #e3e7ed; background: #fff; }
+.owner-app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; color: #202a3a; background: #f7f8fb; font-family: Arial, Helvetica, sans-serif; }
+.owner-sidebar { position: sticky; top: 0; display: flex; height: 100vh; flex-direction: column; padding: 26px 18px 20px; border-right: 1px solid #e3e7ed; background: #fff; }
 .brand { color: #202a3a; font-size: 20px; font-weight: 700; text-decoration: none; }
-.owner-nav { display: flex; align-self: stretch; gap: 24px; }
-.owner-nav a { display: flex; align-items: center; border-bottom: 2px solid transparent; color: #657187; font-size: 13px; text-decoration: none; }
-.owner-nav a.is-active { border-color: #202a3a; color: #202a3a; font-weight: 700; }
-.owner-identity { display: flex; align-items: center; gap: 18px; color: #485368; font-size: 13px; }
-.owner-identity button,.error-state button { border: 0; padding: 7px 0; color: #315fc9; background: transparent; font: inherit; cursor: pointer; }
-.detail-page { width: min(860px, calc(100% - 48px)); margin: 0 auto; padding: 32px 0 56px; }
+.owner-nav { display: grid; gap: 6px; margin-top: 40px; }
+.owner-nav a { display: flex; min-height: 42px; align-items: center; padding: 0 12px; border-radius: 6px; color: #536078; font-size: 13px; text-decoration: none; }
+.owner-nav a:hover,.owner-nav a.is-active { color: #202a3a; background: #edf2fb; font-weight: 700; }
+.owner-identity { display: grid; gap: 8px; margin-top: auto; padding-top: 18px; border-top: 1px solid #edf0f4; color: #485368; font-size: 12px; }.detail-page { width: min(860px, calc(100% - 48px)); margin: 0 auto; padding: 32px 0 56px; }
 .back-link { color: #315fc9; font-size: 12px; text-decoration: none; }
 .back-link:hover { text-decoration: underline; }
 .detail-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 24px 0 18px; }
@@ -124,6 +125,6 @@ dt { color: #8792a4; font-size: 10px; text-transform: uppercase; }dd { margin: 0
 .pet-title h3 { margin: 0 0 4px; color: #29364a; font-size: 16px; }.pet-title p { margin: 0; color: #748096; font-size: 12px; }
 .pet-details { display: grid; gap: 14px; margin: 0; }
 .state-card { padding: 40px 20px; color: #748096; text-align: center; font-size: 13px; }.error-state { display: flex; justify-content: center; align-items: center; gap: 12px; }
-@media (max-width: 700px) { .owner-header { height: auto; min-height: 64px; padding: 10px 16px; flex-wrap: wrap; gap: 8px; }.owner-nav { order: 3; width: 100%; height: 38px; gap: 20px; }.owner-identity { margin-left: auto; gap: 10px; font-size: 12px; }.detail-page { width: calc(100% - 28px); padding-top: 24px; } }
+@media (max-width: 700px) { .owner-app { grid-template-columns: 1fr; } .owner-sidebar { position: static; height: auto; gap: 14px; padding: 14px 16px; border-right: 0; border-bottom: 1px solid #e3e7ed; } .owner-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 0; } .owner-nav a { min-height: 34px; padding: 0 8px; font-size: 11px; } .owner-identity { display: flex; justify-content: space-between; align-items: center; margin-top: 0; padding-top: 10px; } .detail-page { width: calc(100% - 28px); padding-top: 24px; } }
 @media (max-width: 460px) { .detail-heading { align-items: flex-start; flex-direction: column; }h1 { font-size: 24px; }.detail-card { padding: 16px; }.stay-grid { gap: 24px; } }
 </style>

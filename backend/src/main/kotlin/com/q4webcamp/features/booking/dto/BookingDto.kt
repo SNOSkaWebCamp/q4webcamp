@@ -2,6 +2,7 @@ package com.q4webcamp.features.booking.dto
 
 import com.q4webcamp.features.booking.model.Booking
 import com.q4webcamp.features.booking.model.BookingStatus
+import com.q4webcamp.features.box.model.BoxSize
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -9,7 +10,8 @@ data class CreateBookingRequest(
     val petId: Int,
     val checkInDate: String,
     val checkOutDate: String,
-    val ownerComment: String? = null
+    val ownerComment: String? = null,
+    val preferredBoxSize: BoxSize? = null
 )
 
 @Serializable
@@ -27,7 +29,10 @@ data class BookingResponse(
     val checkOutDate: String,
     val status: BookingStatus,
     val createdAt: String,
-    val ownerComment: String? = null
+    val ownerComment: String? = null,
+    val ownerName: String? = null,
+    val ownerPhone: String? = null,
+    val preferredBoxSize: BoxSize? = null
 )
 
 fun Booking.toResponse() = BookingResponse(
@@ -38,5 +43,6 @@ fun Booking.toResponse() = BookingResponse(
     checkOutDate = checkOutDate.toString(),
     status = status,
     createdAt = createdAt.toString(),
-    ownerComment = ownerComment
+    ownerComment = ownerComment,
+    preferredBoxSize = preferredBoxSize
 )

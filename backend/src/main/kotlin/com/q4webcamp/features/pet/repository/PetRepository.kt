@@ -2,6 +2,7 @@ package com.q4webcamp.features.pet.repository
 
 import com.q4webcamp.features.pet.model.Pet
 import com.q4webcamp.features.pet.model.PetType
+import java.time.LocalDate
 
 interface PetRepository {
     fun findAll(): List<Pet>
@@ -14,6 +15,7 @@ interface PetRepository {
         breed: String?,
         dietRestrictions: String?,
         careInstructions: String?,
-        feedingTimes: List<String>
+        feedingTimes: List<String>,
+        birthDate: LocalDate? = null
     ): Pet
 }

@@ -2,6 +2,7 @@ package com.q4webcamp.features.booking.repository
 
 import com.q4webcamp.features.booking.model.Booking
 import com.q4webcamp.features.booking.model.BookingStatus
+import com.q4webcamp.features.box.model.BoxSize
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -33,12 +34,19 @@ class ExposedBookingRepository : BookingRepository {
         .singleOrNull()
         ?.let(::toBooking)
 
-    override fun create(petId: Int, checkInDate: LocalDate, checkOutDate: LocalDate, ownerComment: String?): Booking {
+    override fun create(
+        petId: Int,
+        checkInDate: LocalDate,
+        checkOutDate: LocalDate,
+        ownerComment: String?,
+        preferredBoxSize: BoxSize?
+    ): Booking {
         val generatedId = BookingsTable.insert { row ->
             row[BookingsTable.petId] = petId
             row[BookingsTable.checkInDate] = checkInDate
             row[BookingsTable.checkOutDate] = checkOutDate
             row[BookingsTable.ownerComment] = ownerComment
+            row[BookingsTable.preferredBoxSize] = preferredBoxSize?.name
         }[BookingsTable.id]
 
         return findById(generatedId)
@@ -68,6 +76,7 @@ class ExposedBookingRepository : BookingRepository {
         checkOutDate = row[BookingsTable.checkOutDate],
         status = BookingStatus.valueOf(row[BookingsTable.status]),
         createdAt = row[BookingsTable.createdAt],
-        ownerComment = row[BookingsTable.ownerComment]
+        ownerComment = row[BookingsTable.ownerComment],
+        preferredBoxSize = row[BookingsTable.preferredBoxSize]?.let(BoxSize::valueOf)
     )
 }

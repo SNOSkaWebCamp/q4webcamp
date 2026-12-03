@@ -2,6 +2,7 @@ import { getAccessToken } from "./session";
 
 export type BookingStatus = "PENDING" | "CONFIRMED" | "CHECKED_IN" | "CHECKED_OUT" | "CANCELLED";
 export type PetType = "CAT" | "DOG";
+export type BoxSize = "S" | "M" | "L";
 export interface TimelineBooking {
   id: number;
   petName: string;
@@ -61,6 +62,9 @@ export interface BookingRecord {
   status: BookingStatus;
   createdAt: string;
   ownerComment: string | null;
+  ownerName?: string | null;
+  ownerPhone?: string | null;
+  preferredBoxSize?: BoxSize | null;
 }
 
 export interface CreateBookingInput {
@@ -68,6 +72,7 @@ export interface CreateBookingInput {
   checkInDate: string;
   checkOutDate: string;
   ownerComment: string | null;
+  preferredBoxSize?: BoxSize | null;
 }
 
 export interface PetRecord {
@@ -76,6 +81,7 @@ export interface PetRecord {
   name: string;
   type: PetType;
   breed: string | null;
+  birthDate?: string | null;
   dietRestrictions: string | null;
   careInstructions: string | null;
   feedingTimes: string[];
@@ -85,6 +91,7 @@ export interface CreatePetInput {
   name: string;
   type: PetType;
   breed: string | null;
+  birthDate?: string | null;
   dietRestrictions: string | null;
   careInstructions: string | null;
   feedingTimes: string[];

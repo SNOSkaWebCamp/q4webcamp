@@ -3,6 +3,7 @@ package com.q4webcamp.features.booking.service
 import com.q4webcamp.AppException
 import com.q4webcamp.database.DatabaseFactory
 import com.q4webcamp.features.auth.model.UserRole
+import com.q4webcamp.features.auth.repository.UserRepository
 import com.q4webcamp.features.booking.dto.BookingResponse
 import com.q4webcamp.features.booking.dto.CreateBookingRequest
 import com.q4webcamp.features.booking.dto.UpdateBookingStatusRequest
@@ -24,7 +25,8 @@ class BookingService(
     private val bookingRepository: BookingRepository,
     private val petRepository: PetRepository,
     private val boxRepository: BoxRepository,
-    private val dailyTaskRepository: DailyTaskRepository
+    private val dailyTaskRepository: DailyTaskRepository,
+    private val userRepository: UserRepository? = null
 ) {
     suspend fun getBookings(userId: Int, role: UserRole, status: BookingStatus?): List<BookingResponse> =
         DatabaseFactory.dbQuery {
@@ -38,7 +40,7 @@ class BookingService(
                 .asSequence()
                 .filter { ownerPetIds == null || it.petId in ownerPetIds }
                 .filter { status == null || it.status == status }
-                .map { it.toResponse() }
+                .map { booking -> booking.toResponseWithOwner(role) }
                 .toList()
         }
 
@@ -46,7 +48,7 @@ class BookingService(
         val booking = bookingRepository.findById(id)
             ?: throw notFound()
         ensureBookingAccess(booking.petId, userId, role)
-        booking.toResponse()
+        booking.toResponseWithOwner(role)
     }
 
     suspend fun createBooking(ownerId: Int, request: CreateBookingRequest): BookingResponse {
@@ -74,7 +76,8 @@ class BookingService(
                     if (it.length > 2000) {
                         throw AppException(HttpStatusCode.BadRequest, "INVALID_OWNER_COMMENT", "Комментарий не должен превышать 2000 символов")
                     }
-                }
+                },
+                preferredBoxSize = request.preferredBoxSize
             ).toResponse()
         }
     }
@@ -125,7 +128,7 @@ class BookingService(
         if (request.status == BookingStatus.CHECKED_IN) {
             generateDailyTasks(booking, pet)
         }
-        updated.toResponse()
+        updated.toResponseWithOwner(role)
     }
 
     private fun generateDailyTasks(booking: Booking, pet: Pet) {
@@ -201,6 +204,14 @@ class BookingService(
                 throw notFound()
             }
         } ?: throw notFound()
+
+    private fun Booking.toResponseWithOwner(role: UserRole): BookingResponse {
+        val response = toResponse()
+        if (role != UserRole.ADMIN) return response
+        val owner = petRepository.findById(petId)?.let { pet -> userRepository?.findById(pet.ownerId) }
+            ?: return response
+        return response.copy(ownerName = owner.fullName, ownerPhone = owner.phone)
+    }
 
     private fun validateTransition(from: BookingStatus, to: BookingStatus, role: UserRole) {
         if (!isAllowedBookingTransition(from, to, role)) {

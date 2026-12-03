@@ -9,6 +9,7 @@ import com.q4webcamp.features.pet.dto.toResponse
 import com.q4webcamp.features.pet.repository.PetRepository
 import io.ktor.http.*
 import java.time.LocalTime
+import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
 class PetService(
@@ -51,6 +52,17 @@ class PetService(
                 throw AppException(HttpStatusCode.BadRequest, "INVALID_BREED_LENGTH", "Название породы не должно превышать 50 символов")
             }
         }
+        val birthDate = request.birthDate?.takeIf { it.isNotBlank() }?.let { value ->
+            val parsed = try {
+                LocalDate.parse(value)
+            } catch (_: DateTimeParseException) {
+                throw AppException(HttpStatusCode.BadRequest, "INVALID_BIRTH_DATE", "Дата рождения должна быть в формате YYYY-MM-DD")
+            }
+            if (parsed.isAfter(LocalDate.now())) {
+                throw AppException(HttpStatusCode.BadRequest, "INVALID_BIRTH_DATE", "Дата рождения не может быть в будущем")
+            }
+            parsed
+        }
 
         request.dietRestrictions?.trim()?.let {
             if (it.length > 2000) {
@@ -85,7 +97,8 @@ class PetService(
                 breed = request.breed,
                 dietRestrictions = request.dietRestrictions,
                 careInstructions = request.careInstructions,
-                feedingTimes = feedingTimes
+                feedingTimes = feedingTimes,
+                birthDate = birthDate
             )
             newPet.toResponse()
         }

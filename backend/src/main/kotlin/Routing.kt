@@ -49,7 +49,7 @@ fun Application.configureRouting() {
 
     val bookingRepository = ExposedBookingRepository()
     val dailyTaskRepository = ExposedDailyTaskRepository()
-    val bookingService = BookingService(bookingRepository, petRepository, boxRepository, dailyTaskRepository)
+    val bookingService = BookingService(bookingRepository, petRepository, boxRepository, dailyTaskRepository, userRepository)
     val timelineService = TimelineService(bookingRepository, boxRepository, petRepository)
     val dailyTaskService = DailyTaskService(dailyTaskRepository, bookingRepository, petRepository)
     val dashboardService = DashboardService(
