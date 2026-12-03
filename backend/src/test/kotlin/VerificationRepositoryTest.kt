@@ -3,7 +3,9 @@ package com.q4webcamp
 import com.q4webcamp.database.DatabaseFactory
 import com.q4webcamp.features.auth.model.VerificationType
 import com.q4webcamp.features.auth.repository.ExposedVerificationRepository
+import io.ktor.client.request.get
 import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.Json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -18,6 +20,7 @@ class VerificationRepositoryTest {
     @Test
     fun `test verification lifecycle and atomic operations on postgres`() = testApplication {
         configure()
+        client.get("/")
 
         val email = "test_${System.currentTimeMillis()}@zoocrm.local"
         val codeHash = "dummy_hash"
@@ -32,7 +35,10 @@ class VerificationRepositoryTest {
         assertEquals(email.lowercase(), created.email)
         assertEquals(5, created.attemptsLeft)
         assertNull(created.usedAt)
-        assertEquals(payload, created.payload)
+        assertEquals(
+            Json.parseToJsonElement(payload),
+            Json.parseToJsonElement(requireNotNull(created.payload))
+        )
 
         val foundById = DatabaseFactory.dbQuery { repository.findById(created.id) }
         assertNotNull(foundById)
@@ -58,6 +64,7 @@ class VerificationRepositoryTest {
     @Test
     fun `test concurrent decrement attempts prevents race condition`() = testApplication {
         configure()
+        client.get("/")
 
         val email = "concurrent_${System.currentTimeMillis()}@zoocrm.local"
         val expiresAt = OffsetDateTime.now().plusMinutes(10)

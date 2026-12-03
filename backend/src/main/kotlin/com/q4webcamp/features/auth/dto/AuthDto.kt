@@ -45,8 +45,12 @@ data class UserResponse(
 @Serializable
 data class AuthResponse(
     val token: String,
+    val refreshToken: String,
     val user: UserResponse
 )
+
+@Serializable
+data class RefreshTokenRequest(val refreshToken: String)
 
 @Serializable
 data class MessageResponse(

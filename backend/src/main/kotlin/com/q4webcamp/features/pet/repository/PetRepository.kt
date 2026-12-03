@@ -12,6 +12,8 @@ interface PetRepository {
         name: String,
         type: PetType,
         breed: String?,
-        dietRestrictions: String?
+        dietRestrictions: String?,
+        careInstructions: String?,
+        feedingTimes: List<String>
     ): Pet
 }

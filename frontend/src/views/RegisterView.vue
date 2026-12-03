@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { nextTick, ref } from "vue";
+import { useRouter } from "vue-router";
 import AuthShell from "../components/AuthShell.vue";
 import AuthField from "../components/AuthField.vue";
 import { confirmRegistration, startRegistration, type RegisterStartRequest } from "../api/auth";
 import { establishSession } from "../api/session";
 
 const step = ref<"details" | "code">("details");
+const router = useRouter();
 const fullName = ref("");
 const phone = ref("");
 const email = ref("");
@@ -68,6 +70,7 @@ async function submitCode(): Promise<void> {
   busy.value = true;
   try {
     establishSession(await confirmRegistration(registration.value.email, code.value.trim()), true);
+    await router.replace("/account");
     registration.value = null;
     password.value = "";
     passwordConfirm.value = "";

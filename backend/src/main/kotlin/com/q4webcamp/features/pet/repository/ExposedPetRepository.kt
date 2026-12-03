@@ -6,6 +6,8 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class ExposedPetRepository : PetRepository {
 
@@ -35,7 +37,9 @@ class ExposedPetRepository : PetRepository {
         name: String,
         type: PetType,
         breed: String?,
-        dietRestrictions: String?
+        dietRestrictions: String?,
+        careInstructions: String?,
+        feedingTimes: List<String>
     ): Pet {
         val generatedId = PetsTable.insert { row ->
             row[PetsTable.ownerId] = ownerId
@@ -43,6 +47,8 @@ class ExposedPetRepository : PetRepository {
             row[PetsTable.type] = type.name
             row[PetsTable.breed] = breed?.trim()?.ifBlank { null }
             row[PetsTable.dietRestrictions] = dietRestrictions?.trim()?.ifBlank { null }
+            row[PetsTable.careInstructions] = careInstructions?.trim()?.ifBlank { null }
+            row[PetsTable.feedingTimes] = Json.encodeToString(feedingTimes)
         }[PetsTable.id]
 
         return findById(generatedId)
@@ -55,6 +61,8 @@ class ExposedPetRepository : PetRepository {
         name = row[PetsTable.name],
         type = PetType.valueOf(row[PetsTable.type]),
         breed = row[PetsTable.breed],
-        dietRestrictions = row[PetsTable.dietRestrictions]
+        dietRestrictions = row[PetsTable.dietRestrictions],
+        careInstructions = row[PetsTable.careInstructions],
+        feedingTimes = Json.decodeFromString(row[PetsTable.feedingTimes])
     )
 }

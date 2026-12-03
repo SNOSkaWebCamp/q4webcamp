@@ -1,0 +1,231 @@
+package com.q4webcamp.features.task.service
+
+import com.q4webcamp.AppException
+import com.q4webcamp.database.DatabaseFactory
+import com.q4webcamp.features.auth.model.UserRole
+import com.q4webcamp.features.booking.model.Booking
+import com.q4webcamp.features.booking.model.BookingStatus
+import com.q4webcamp.features.booking.repository.BookingRepository
+import com.q4webcamp.features.pet.model.Pet
+import com.q4webcamp.features.pet.repository.PetRepository
+import com.q4webcamp.features.task.dto.CreateDailyTaskRequest
+import com.q4webcamp.features.task.dto.CareReportResponse
+import com.q4webcamp.features.task.dto.DailyTaskResponse
+import com.q4webcamp.features.task.dto.UpdateDailyTaskRequest
+import com.q4webcamp.features.task.dto.toCareReportResponse
+import com.q4webcamp.features.task.dto.toResponse
+import com.q4webcamp.features.task.model.DailyTaskStatus
+import com.q4webcamp.features.task.repository.DailyTaskRepository
+import io.ktor.http.HttpStatusCode
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
+import java.time.format.DateTimeParseException
+
+class DailyTaskService(
+    private val taskRepository: DailyTaskRepository,
+    private val bookingRepository: BookingRepository,
+    private val petRepository: PetRepository
+) {
+    suspend fun getTasks(userId: Int, role: UserRole, dateValue: String?): List<DailyTaskResponse> {
+        val date = parseDate(dateValue)
+        return DatabaseFactory.dbQuery {
+            val pets = if (role == UserRole.ADMIN) petRepository.findAll() else petRepository.findByOwnerId(userId)
+            val petsById = pets.associateBy { it.id }
+            val bookingsById = bookingRepository.findAll()
+                .filter { it.petId in petsById }
+                .associateBy { it.id }
+
+            taskRepository.findByDate(date)
+                .sortedWith(compareBy({ it.scheduledTime ?: LocalTime.MIN }, { it.id }))
+                .mapNotNull { task ->
+                val booking = bookingsById[task.bookingId] ?: return@mapNotNull null
+                val pet = petsById[booking.petId] ?: return@mapNotNull null
+                task.toResponse(pet.id, pet.name)
+            }
+        }
+    }
+
+    suspend fun getCareReport(
+        ownerId: Int,
+        petId: Int,
+        fromValue: String?,
+        toValue: String?
+    ): CareReportResponse {
+        val from = parseDate(fromValue)
+        val to = parseDate(toValue)
+        if (to.isBefore(from)) {
+            throw AppException(HttpStatusCode.BadRequest, "INVALID_DATE_RANGE", "Дата окончания должна быть не раньше даты начала")
+        }
+        if (ChronoUnit.DAYS.between(from, to) > 30) {
+            throw AppException(HttpStatusCode.BadRequest, "REPORT_RANGE_TOO_LARGE", "Отчёт можно запросить максимум за 31 день")
+        }
+
+        return DatabaseFactory.dbQuery {
+            val pet = petRepository.findById(petId)
+            if (pet == null || pet.ownerId != ownerId) {
+                throw AppException(HttpStatusCode.NotFound, "PET_NOT_FOUND", "Питомец не найден")
+            }
+
+            val bookingIds = bookingRepository.findAll()
+                .filter { booking ->
+                    booking.petId == petId &&
+                        booking.status != BookingStatus.CANCELLED &&
+                        !booking.checkInDate.isAfter(to) &&
+                        booking.checkOutDate.isAfter(from)
+                }
+                .map { it.id }
+                .toSet()
+
+            val dayCount = ChronoUnit.DAYS.between(from, to).toInt() + 1
+            val tasks = (0 until dayCount)
+                .flatMap { offset -> taskRepository.findByDate(from.plusDays(offset.toLong())) }
+                .filter { it.bookingId in bookingIds }
+                .sortedWith(compareBy({ it.taskDate }, { it.scheduledTime ?: LocalTime.MIN }, { it.id }))
+
+            CareReportResponse(
+                petId = pet.id,
+                petName = pet.name,
+                from = from.toString(),
+                to = to.toString(),
+                tasks = tasks.map { it.toCareReportResponse() }
+            )
+        }
+    }
+
+    suspend fun createTask(adminId: Int, request: CreateDailyTaskRequest): DailyTaskResponse = DatabaseFactory.dbQuery {
+        val booking = findEditableBooking(request.bookingId)
+        val pet = petRepository.findById(booking.petId) ?: throw bookingNotFound()
+        val title = validateTitle(request.title)
+        val taskDate = parseDate(request.taskDate)
+        ensureDateWithinStay(taskDate, booking)
+        val scheduledTime = parseTime(request.scheduledTime)
+        val task = taskRepository.create(
+            bookingId = booking.id,
+            title = title,
+            type = request.type,
+            taskDate = taskDate,
+            scheduledTime = scheduledTime,
+            comment = validateComment(request.comment),
+            isAutoGenerated = false,
+            createdByUserId = adminId
+        )
+        task.toResponse(pet.id, pet.name)
+    }
+
+    suspend fun updateTask(id: Int, request: UpdateDailyTaskRequest): DailyTaskResponse = DatabaseFactory.dbQuery {
+        val existing = taskRepository.findById(id) ?: throw taskNotFound()
+        if (existing.status == DailyTaskStatus.COMPLETED) throw completedTaskConflict()
+        val booking = findEditableBooking(existing.bookingId)
+        val pet = petRepository.findById(booking.petId) ?: throw bookingNotFound()
+        val taskDate = parseDate(request.taskDate)
+        ensureDateWithinStay(taskDate, booking)
+        val updated = taskRepository.updatePending(
+            id = id,
+            title = validateTitle(request.title),
+            type = request.type,
+            taskDate = taskDate,
+            scheduledTime = parseTime(request.scheduledTime),
+            comment = validateComment(request.comment)
+        ) ?: throw completedTaskConflict()
+        updated.toResponse(pet.id, pet.name)
+    }
+
+    suspend fun deleteTask(id: Int) = DatabaseFactory.dbQuery {
+        val existing = taskRepository.findById(id) ?: throw taskNotFound()
+        if (existing.status == DailyTaskStatus.COMPLETED || !taskRepository.deletePending(id)) {
+            throw completedTaskConflict()
+        }
+    }
+
+    suspend fun toggleTask(id: Int, adminId: Int): DailyTaskResponse = DatabaseFactory.dbQuery {
+        val existing = taskRepository.findById(id) ?: throw taskNotFound()
+        val booking = bookingRepository.findById(existing.bookingId) ?: throw bookingNotFound()
+        val pet = petRepository.findById(booking.petId) ?: throw bookingNotFound()
+        val nextStatus = if (existing.status == DailyTaskStatus.PENDING) {
+            DailyTaskStatus.COMPLETED
+        } else {
+            DailyTaskStatus.PENDING
+        }
+        val updated = taskRepository.updateStatus(
+            id = id,
+            expectedStatus = existing.status,
+            status = nextStatus,
+            completedByUserId = if (nextStatus == DailyTaskStatus.COMPLETED) adminId else null,
+            completedAt = if (nextStatus == DailyTaskStatus.COMPLETED) OffsetDateTime.now() else null
+        ) ?: throw AppException(
+            HttpStatusCode.Conflict,
+            "TASK_STATUS_CHANGED",
+            "Статус задачи уже изменился. Обновите список и повторите запрос"
+        )
+        updated.toResponse(pet.id, pet.name)
+    }
+
+    private fun findEditableBooking(id: Int): Booking {
+        val booking = bookingRepository.findById(id) ?: throw bookingNotFound()
+        if (booking.status != BookingStatus.CHECKED_IN) {
+            throw AppException(
+                HttpStatusCode.Conflict,
+                "BOOKING_NOT_CHECKED_IN",
+                "Задачи можно изменять только для заселённого питомца"
+            )
+        }
+        return booking
+    }
+
+    private fun ensureDateWithinStay(date: LocalDate, booking: Booking) {
+        if (date.isBefore(booking.checkInDate) || !date.isBefore(booking.checkOutDate)) {
+            throw AppException(
+                HttpStatusCode.BadRequest,
+                "TASK_DATE_OUTSIDE_STAY",
+                "Дата задачи должна попадать в период проживания"
+            )
+        }
+    }
+
+    private fun validateTitle(value: String): String {
+        val title = value.trim()
+        if (title.isBlank() || title.length > 255) {
+            throw AppException(HttpStatusCode.BadRequest, "INVALID_TASK_TITLE", "Название задачи должно содержать от 1 до 255 символов")
+        }
+        return title
+    }
+
+    private fun validateComment(value: String?): String? = value?.trim()?.also {
+        if (it.length > 2000) {
+            throw AppException(HttpStatusCode.BadRequest, "INVALID_TASK_COMMENT", "Комментарий не должен превышать 2000 символов")
+        }
+    }?.ifBlank { null }
+
+    private fun parseDate(value: String?): LocalDate {
+        if (value.isNullOrBlank()) {
+            throw AppException(HttpStatusCode.BadRequest, "MISSING_DATE", "Параметр даты обязателен в формате YYYY-MM-DD")
+        }
+        return try {
+            LocalDate.parse(value)
+        } catch (_: DateTimeParseException) {
+            throw AppException(HttpStatusCode.BadRequest, "INVALID_DATE", "Дата должна быть в формате YYYY-MM-DD")
+        }
+    }
+
+    private fun parseTime(value: String?): LocalTime? {
+        if (value == null) return null
+        if (!value.matches(Regex("\\d{2}:\\d{2}"))) {
+            throw AppException(HttpStatusCode.BadRequest, "INVALID_TASK_TIME", "Время задачи должно быть в формате HH:mm")
+        }
+        return try {
+            LocalTime.parse(value)
+        } catch (_: DateTimeParseException) {
+            throw AppException(HttpStatusCode.BadRequest, "INVALID_TASK_TIME", "Указано некорректное время задачи")
+        }
+    }
+
+    private fun taskNotFound() = AppException(HttpStatusCode.NotFound, "TASK_NOT_FOUND", "Задача не найдена")
+    private fun bookingNotFound() = AppException(HttpStatusCode.NotFound, "BOOKING_NOT_FOUND", "Бронирование не найдено")
+    private fun completedTaskConflict() = AppException(
+        HttpStatusCode.Conflict,
+        "COMPLETED_TASK_IMMUTABLE",
+        "Выполненную задачу нельзя изменить или удалить"
+    )
+}
