@@ -27,6 +27,7 @@ bin/
 *.jar
 *.war
 *.ear
+!backend/gradle/wrapper/gradle-wrapper.jar
 
 # ==========================================
 # Среды разработки (IntelliJ IDEA, VS Code)
