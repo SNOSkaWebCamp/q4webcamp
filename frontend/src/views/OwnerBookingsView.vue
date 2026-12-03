@@ -185,6 +185,7 @@ onMounted(() => void loadBookings());
             <div><dt>Номер заявки</dt><dd>#{{ booking.id }}</dd></div>
           </dl>
           <p v-if="booking.ownerComment" class="owner-comment"><strong>Комментарий:</strong> {{ booking.ownerComment }}</p>
+          <RouterLink class="details-link" :to="{ name: 'owner-booking-detail', params: { id: booking.id } }">Подробнее о заявке</RouterLink>
           <div v-if="booking.status === 'PENDING'" class="booking-actions">
             <template v-if="cancelConfirmId !== booking.id">
               <button type="button" class="cancel-link" :disabled="cancellingId !== null" @click="cancelConfirmId = booking.id; cancelError = ''">Отменить заявку</button>
@@ -257,6 +258,8 @@ h1 { margin: 0; color: #202a3a; font-size: 29px; }
 .owner-comment { margin: 14px 0 0 54px; color: #657187; font-size: 12px; line-height: 1.5; }
 .owner-comment strong { color: #39465b; }
 .booking-actions { margin: 14px 0 0 54px; }
+.details-link { display: inline-block; margin: 14px 0 0 54px; color: #315fc9; font-size: 12px; text-decoration: none; }
+.details-link:hover { text-decoration: underline; }
 .cancel-link,.keep-booking { border: 0; padding: 4px 0; color: #657187; background: transparent; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .cancel-link:disabled { opacity: .5; cursor: not-allowed; }
 .cancel-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: #657187; font-size: 12px; }
@@ -270,6 +273,6 @@ h1 { margin: 0; color: #202a3a; font-size: 29px; }
 .empty-state h2 { margin: 12px 0 6px; color: #29364a; font-size: 17px; }
 .empty-state p { margin: 0; }
 .empty-icon { margin: 0 auto; border-radius: 50%; font-size: 20px; }
-@media (max-width: 700px) { .owner-header { height: auto; min-height: 64px; padding: 10px 16px; flex-wrap: wrap; gap: 8px; } .owner-nav { order: 3; width: 100%; height: 38px; gap: 20px; } .owner-identity { margin-left: auto; gap: 10px; font-size: 12px; } .bookings-page { width: calc(100% - 28px); padding-top: 28px; } .page-heading { align-items: stretch; flex-direction: column; } h1 { font-size: 25px; } .heading-actions { align-items: stretch; flex-direction: column; } .filter-field select { width: 100%; } .form-grid { grid-template-columns: 1fr; } .wide-field { grid-column: auto; } .booking-details,.owner-comment,.booking-actions { margin-left: 0; } }
+@media (max-width: 700px) { .owner-header { height: auto; min-height: 64px; padding: 10px 16px; flex-wrap: wrap; gap: 8px; } .owner-nav { order: 3; width: 100%; height: 38px; gap: 20px; } .owner-identity { margin-left: auto; gap: 10px; font-size: 12px; } .bookings-page { width: calc(100% - 28px); padding-top: 28px; } .page-heading { align-items: stretch; flex-direction: column; } h1 { font-size: 25px; } .heading-actions { align-items: stretch; flex-direction: column; } .filter-field select { width: 100%; } .form-grid { grid-template-columns: 1fr; } .wide-field { grid-column: auto; } .booking-details,.owner-comment,.booking-actions,.details-link { margin-left: 0; } }
 @media (max-width: 460px) { .booking-card { padding: 15px; } .booking-card__heading { align-items: flex-start; flex-direction: column; } .booking-details { gap: 16px; } }
 </style>
