@@ -12,7 +12,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+import org.slf4j.LoggerFactory
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -83,6 +86,8 @@ class GoogleAppsScriptEmailSender(
     private val token: String = System.getenv("GOOGLE_APPS_SCRIPT_TOKEN")?.takeIf(String::isNotBlank)
         ?: error("GOOGLE_APPS_SCRIPT_TOKEN is required when MAIL_TRANSPORT=GOOGLE_APPS_SCRIPT")
 ) : EmailSender {
+
+    private val logger = LoggerFactory.getLogger(GoogleAppsScriptEmailSender::class.java)
     private val endpoint = URI.create(endpointUrl)
     private val client = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(10))
@@ -115,10 +120,21 @@ class GoogleAppsScriptEmailSender(
             require(response.statusCode() in 200..299) {
                 "Google Apps Script email relay returned HTTP ${response.statusCode()}"
             }
-            val accepted = runCatching {
-                Json.parseToJsonElement(response.body()).jsonObject["ok"]?.toString() == "true"
-            }.getOrDefault(false)
-            check(accepted) { "Google Apps Script email relay rejected the message" }
+            val responseJson = runCatching {
+                Json.parseToJsonElement(response.body()).jsonObject
+            }.getOrNull()
+            val accepted = responseJson?.get("ok")?.toString() == "true"
+            if (!accepted) {
+                val relayError = responseJson?.get("error")?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it in setOf("unauthorized", "invalid_request", "send_failed") }
+                    ?: "invalid_response"
+                logger.warn(
+                    "Google Apps Script email relay rejected verification email (httpStatus={}, relayError={})",
+                    response.statusCode(),
+                    relayError
+                )
+                throw IllegalStateException("Google Apps Script email relay rejected the message")
+            }
         }
     }
 }
