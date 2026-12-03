@@ -23,6 +23,7 @@ const newPetBirthDate = ref("");
 const newPetType = ref<PetType | "">("");
 const newPetBreed = ref("");
 const preferredBoxSize = ref<BoxSize | "">("");
+const showBoxSizeHelp = ref(false);
 const checkInDate = ref("");
 const checkOutDate = ref("");
 const ownerComment = ref("");
@@ -228,6 +229,7 @@ watch(() => route.query.reports, (value) => {
         </div>
         <div class="form-heading"><h2>3. Тип бокса</h2><p>Выберите желаемый размер бокса.</p></div>
         <fieldset class="choice-field"><legend>Размер бокса</legend><div class="choice-buttons choice-buttons--sizes"><button type="button" :aria-pressed="preferredBoxSize === 'S'" @click="preferredBoxSize = 'S'">S · Малый</button><button type="button" :aria-pressed="preferredBoxSize === 'M'" @click="preferredBoxSize = 'M'">M · Средний</button><button type="button" :aria-pressed="preferredBoxSize === 'L'" @click="preferredBoxSize = 'L'">L · Большой</button></div></fieldset>
+        <button type="button" class="box-size-help" @click="showBoxSizeHelp = true">Посмотреть параметры бокса</button>
         <div class="form-heading"><h2>4. Комментарии</h2><p>Укажите пожелания и важные сведения для администратора.</p></div>
         <div class="form-grid">
           <label class="wide-field">Комментарий для администратора<textarea v-model="ownerComment" maxlength="2000" rows="3" placeholder="Пожелания и важная информация"></textarea><small>{{ ownerComment.length }}/2000</small></label>
@@ -273,6 +275,24 @@ watch(() => route.query.reports, (value) => {
       </section>
       </template>
     </main>
+    <div v-if="showBoxSizeHelp" class="box-help-overlay" @click.self="showBoxSizeHelp = false">
+      <section class="box-help-dialog" role="dialog" aria-modal="true" aria-labelledby="box-help-title">
+        <button type="button" class="box-help-close" aria-label="Закрыть" @click="showBoxSizeHelp = false">×</button>
+        <h2 id="box-help-title">Параметры боксов</h2>
+        <p>Сравните размеры и выберите подходящий вариант для питомца.</p>
+        <div class="box-help-table-wrap">
+          <table class="box-help-table">
+            <thead><tr><th>Размер</th><th>Габариты<br>(Д × Ш × В, см)</th><th>Для кого<br>(собаки)</th><th>Для кого<br>(кошки)</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">S</th><td>60 × 45 × 45</td><td>до 5 кг<br>(чихуахуа, шпиц)</td><td>2–3 обычные кошки<br>или 1 крупная (мейн-кун)</td></tr>
+              <tr><th scope="row">M</th><td>95 × 70 × 75</td><td>до 25 кг<br>(корги, бигль)</td><td>3–4 кошки или<br>2 крупных с запасом</td></tr>
+              <tr><th scope="row">L</th><td>120 × 90 × 100</td><td>до 45 кг<br>(лабрадор, овчарка)</td><td>группа из 4–6 кошек<br>или 2–3 крупных + котята</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <button type="button" class="box-help-done" @click="showBoxSizeHelp = false">Понятно</button>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -307,6 +327,18 @@ h1 { margin: 0; color: #202a3a; font-size: 29px; }
 .choice-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .choice-buttons button { min-height: 40px; padding: 0 16px; border: 1px solid #dfe4ec; border-radius: 6px; color: #536078; background: #fff; font: inherit; font-size: 12px; cursor: pointer; }
 .choice-buttons button[aria-pressed="true"] { border-color: #315fc9; color: #315fc9; background: #edf3ff; font-weight: 700; }
+.box-size-help { justify-self: start; border: 0; padding: 0; color: #315fc9; background: transparent; font: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; }
+.box-help-overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 24px; background: rgb(25 30 39 / 72%); }
+.box-help-dialog { position: relative; width: min(860px, 100%); padding: 24px; border-radius: 8px; color: #202a3a; background: #fff; box-shadow: 0 18px 48px rgb(0 0 0 / 24%); }
+.box-help-dialog h2 { margin: 0 32px 5px 0; font-size: 20px; }
+.box-help-dialog > p { margin: 0 0 18px; color: #748096; font-size: 12px; }
+.box-help-close { position: absolute; top: 12px; right: 14px; border: 0; padding: 2px 6px; color: #657187; background: transparent; font: inherit; font-size: 21px; cursor: pointer; }
+.box-help-table-wrap { overflow-x: auto; }
+.box-help-table { width: 100%; min-width: 620px; border-collapse: collapse; text-align: left; }
+.box-help-table th,.box-help-table td { padding: 12px 10px; border: 1px solid #e1e5eb; color: #364257; font-size: 12px; font-weight: 400; line-height: 1.4; vertical-align: top; }
+.box-help-table thead th { color: #536078; background: #f6f7fa; font-size: 11px; font-weight: 700; }
+.box-help-table tbody th { width: 56px; color: #29364a; font-weight: 700; }
+.box-help-done { display: block; min-width: 112px; min-height: 38px; margin: 16px 0 0 auto; border: 0; border-radius: 5px; color: #fff; background: #202a3a; font: inherit; font-size: 12px; cursor: pointer; }
 .form-heading h2 { margin: 0; color: #29364a; font-size: 17px; }
 .form-heading p { margin: 5px 0 0; color: #748096; font-size: 12px; line-height: 1.5; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -358,6 +390,6 @@ h1 { margin: 0; color: #202a3a; font-size: 29px; }
 .empty-state h2 { margin: 12px 0 6px; color: #29364a; font-size: 17px; }
 .empty-state p { margin: 0; }
 .empty-icon { margin: 0 auto; border-radius: 50%; font-size: 20px; }
-@media (max-width: 700px) { .owner-app { grid-template-columns: 1fr; } .owner-sidebar { position: static; height: auto; gap: 14px; padding: 14px 16px; border-right: 0; border-bottom: 1px solid #e3e7ed; } .owner-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 0; } .owner-nav a { min-height: 34px; padding: 0 8px; font-size: 11px; } .owner-identity { display: flex; justify-content: space-between; align-items: center; margin-top: 0; padding-top: 10px; } .bookings-page { width: calc(100% - 28px); padding-top: 28px; } .page-heading { align-items: stretch; flex-direction: column; } h1 { font-size: 25px; } .heading-actions { align-items: stretch; flex-direction: column; } .filter-field select { width: 100%; } .form-grid { grid-template-columns: 1fr; } .wide-field { grid-column: auto; } .booking-details,.owner-comment,.booking-actions,.details-link,.report-link { margin-left: 0; } .booking-form--page { padding: 16px; } }
+@media (max-width: 700px) { .owner-app { grid-template-columns: 1fr; } .owner-sidebar { position: static; height: auto; gap: 14px; padding: 14px 16px; border-right: 0; border-bottom: 1px solid #e3e7ed; } .owner-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 0; } .owner-nav a { min-height: 34px; padding: 0 8px; font-size: 11px; } .owner-identity { display: flex; justify-content: space-between; align-items: center; margin-top: 0; padding-top: 10px; } .bookings-page { width: calc(100% - 28px); padding-top: 28px; } .page-heading { align-items: stretch; flex-direction: column; } h1 { font-size: 25px; } .heading-actions { align-items: stretch; flex-direction: column; } .filter-field select { width: 100%; } .form-grid { grid-template-columns: 1fr; } .wide-field { grid-column: auto; } .booking-details,.owner-comment,.booking-actions,.details-link,.report-link { margin-left: 0; } .booking-form--page { padding: 16px; } .box-help-overlay { padding: 12px; } .box-help-dialog { padding: 18px 14px; } }
 @media (max-width: 460px) { .booking-card { padding: 15px; } .booking-card__heading { align-items: flex-start; flex-direction: column; } .booking-details { gap: 16px; } }
 </style>
