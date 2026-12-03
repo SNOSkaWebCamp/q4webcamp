@@ -66,6 +66,12 @@ const selectedGuest = computed(() =>
 const guestTasks = computed(() =>
   tasks.value.filter((task) => task.bookingId === selectedGuest.value?.bookingId),
 );
+const completedGuestTasks = computed(() => guestTasks.value.filter((task) => task.status === "COMPLETED").length);
+const guestTaskSummary = computed(() => guestTasks.value.length > 0 && completedGuestTasks.value === guestTasks.value.length
+  ? "Все задачи выполнены"
+  : guestTasks.value.length > 0
+    ? `${completedGuestTasks.value} из ${guestTasks.value.length} выполнено`
+    : "Нет задач на этот день");
 const canManageTasks = computed(() => selectedGuest.value?.bookingStatus === "CHECKED_IN");
 const lastTaskDate = computed(() => {
   const checkOutDate = selectedGuest.value?.checkOutDate;
@@ -83,18 +89,17 @@ function petTypeLabel(type: DashboardGuest["petType"]): string {
   return type === "DOG" ? "Собака" : "Кот";
 }
 
-function bookingStatus(guest: DashboardGuest): string {
-  if (guest.checkOutDate === selectedDate.value) return "Выезжает";
-  if (guest.bookingStatus === "CONFIRMED" && guest.checkInDate === selectedDate.value) return "Заезжает";
-  if (guest.bookingStatus === "CHECKED_IN") return "Заселён";
-  if (guest.bookingStatus === "CONFIRMED") return "Подтверждён";
-  return "Бронирование";
-}
-
-function statusClass(guest: DashboardGuest): string {
-  if (guest.checkOutDate === selectedDate.value) return "status--departure";
-  if (guest.bookingStatus === "CONFIRMED") return "status--arrival";
-  return "status--checked-in";
+function statusBadges(guest: DashboardGuest): Array<{ label: string; className: string }> {
+  if (guest.checkOutDate === selectedDate.value) return [{ label: "Выезжает", className: "status--departure" }];
+  const badges: Array<{ label: string; className: string }> = [];
+  const needsCare = hasCareInstructions(guest);
+  if (needsCare) badges.push({ label: "На лечении", className: "status--care" });
+  if (guest.checkInDate === selectedDate.value || (!needsCare && guest.bookingStatus === "CHECKED_IN")) {
+    badges.push({ label: "Заехал", className: "status--arrival" });
+  } else if (!badges.length && guest.bookingStatus === "CONFIRMED") {
+    badges.push({ label: "Подтверждена", className: "status--confirmed" });
+  }
+  return badges;
 }
 
 function formatDate(value: string): string {
@@ -106,11 +111,35 @@ function formatDate(value: string): string {
   }).format(new Date(year, month - 1, day, 12));
 }
 
-function formatTime(value: string): string {
-  return new Intl.DateTimeFormat("ru-RU", {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
+function formatLongSelectedDate(value: string): string {
+  return formatDate(value).replace(" г.", "");
+}
+
+function formatCompactDateRange(startValue: string, endValue: string): string {
+  const [startYear, startMonth, startDay] = startValue.split("-").map(Number);
+  const [endYear, endMonth, endDay] = endValue.split("-").map(Number);
+  const start = new Date(startYear, startMonth - 1, startDay, 12);
+  const end = new Date(endYear, endMonth - 1, endDay, 12);
+  const day = (date: Date) => new Intl.DateTimeFormat("ru-RU", { day: "2-digit" }).format(date);
+  const month = (date: Date) => new Intl.DateTimeFormat("ru-RU", { month: "short" }).format(date).replace(".", "");
+  if (startYear === endYear && startMonth === endMonth) return `${day(start)} — ${day(end)} ${month(end)}. ${endYear}`;
+  if (startYear === endYear) return `${day(start)} ${month(start)}. — ${day(end)} ${month(end)}. ${endYear}`;
+  return `${formatDate(startValue)} — ${formatDate(endValue)}`;
+}
+
+function formatDetailDateRange(startValue: string, endValue: string): string {
+  const start = formatDate(startValue);
+  const end = formatDate(endValue);
+  const startYear = Number(startValue.slice(0, 4));
+  const endYear = Number(endValue.slice(0, 4));
+  return startYear === endYear ? `${start.replace(` ${startYear} г.`, "")} — ${end}` : `${start} — ${end}`;
+}
+
+function formatPhone(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  const normalized = digits.length === 11 && digits.startsWith("8") ? `7${digits.slice(1)}` : digits;
+  if (normalized.length !== 11 || !normalized.startsWith("7")) return value;
+  return `+7 (${normalized.slice(1, 4)}) ${normalized.slice(4, 7)}-${normalized.slice(7, 9)}-${normalized.slice(9)}`;
 }
 
 async function loadDashboard(): Promise<void> {
@@ -261,38 +290,41 @@ function selectGuest(bookingId: number): void {
     <main class="dashboard-page">
       <div class="page-heading">
         <h1>Список постояльцев на день</h1>
-        <input v-model="selectedDate" type="date" aria-label="Дата дашборда">
+        <label class="dashboard-date-control">
+          <span>{{ formatLongSelectedDate(selectedDate) }}</span>
+          <input v-model="selectedDate" type="date" aria-label="Дата дашборда">
+        </label>
       </div>
 
       <div class="filters" aria-label="Фильтр постояльцев">
         <span class="section-label">Статус</span>
         <button
           type="button"
-          :class="{ selected: selectedFilter === 'all' }"
+          :class="['filter-chip', 'filter-chip--all', { selected: selectedFilter === 'all' }]"
           @click="selectFilter('all')"
         >
           Все питомцы · {{ dashboard?.summary.total ?? 0 }}
         </button>
         <button
           type="button"
-          :class="{ selected: selectedFilter === 'arrivals' }"
+          :class="['filter-chip', 'filter-chip--arrival', { selected: selectedFilter === 'arrivals' }]"
           @click="selectFilter('arrivals')"
         >
-          Заезжают · {{ dashboard?.summary.arrivals ?? 0 }}
+          Заехали · {{ dashboard?.summary.arrivals ?? 0 }}
         </button>
         <button
           type="button"
-          :class="{ selected: selectedFilter === 'departures' }"
+          :class="['filter-chip', 'filter-chip--departure', { selected: selectedFilter === 'departures' }]"
           @click="selectFilter('departures')"
         >
           Выезжают · {{ dashboard?.summary.departures ?? 0 }}
         </button>
         <button
           type="button"
-          :class="{ selected: selectedFilter === 'care' }"
+          :class="['filter-chip', 'filter-chip--care', { selected: selectedFilter === 'care' }]"
           @click="selectFilter('care')"
         >
-          Особый уход · {{ careGuests.length }}
+          На лечении · {{ careGuests.length }}
         </button>
       </div>
 
@@ -313,35 +345,36 @@ function selectGuest(bookingId: number): void {
             >
               <span class="guest-card__main">
                 <strong>{{ guest.petName }}</strong>
-                <small>{{ petTypeLabel(guest.petType) }} · {{ guest.boxName || "Бокс не назначен" }}</small>
-                <small>{{ formatDate(guest.checkInDate) }} — {{ formatDate(guest.checkOutDate) }}</small>
+                <small>{{ petTypeLabel(guest.petType) }}<template v-if="guest.breed"> · {{ guest.breed }}</template> · {{ guest.boxName || "Бокс не назначен" }} · Бронь №{{ guest.bookingId }}</small>
+                <small>{{ formatCompactDateRange(guest.checkInDate, guest.checkOutDate) }}</small>
               </span>
-              <span :class="['status', statusClass(guest)]">{{ bookingStatus(guest) }}</span>
+              <span class="guest-card__statuses"><span v-for="badge in statusBadges(guest)" :key="badge.label" :class="['status', badge.className]">{{ badge.label }}</span></span>
             </button>
           </div>
         </section>
 
         <section class="detail-section" aria-label="Информация о питомце">
           <h2 class="section-label">Информация о питомце</h2>
-          <article v-if="selectedGuest" class="guest-detail">
+          <template v-if="selectedGuest">
+          <article class="guest-detail">
             <div class="detail-heading">
               <div class="avatar">{{ selectedGuest.petName.slice(0, 1).toUpperCase() }}</div>
               <div>
                 <h3>{{ selectedGuest.petName }}</h3>
-                <p>{{ petTypeLabel(selectedGuest.petType) }} · {{ selectedGuest.boxName || "Бокс не назначен" }}</p>
+                <p>{{ petTypeLabel(selectedGuest.petType) }}<template v-if="selectedGuest.breed"> · {{ selectedGuest.breed }}</template> · {{ selectedGuest.boxName || "Бокс не назначен" }} · Бронь №{{ selectedGuest.bookingId }}</p>
               </div>
-              <span :class="['status', statusClass(selectedGuest)]">{{ bookingStatus(selectedGuest) }}</span>
+              <span class="detail-heading__statuses"><span v-for="badge in statusBadges(selectedGuest)" :key="badge.label" :class="['status', badge.className]">{{ badge.label }}</span></span>
             </div>
 
             <div class="detail-grid">
               <div>
                 <span class="section-label">Даты пребывания</span>
-                <p>{{ formatDate(selectedGuest.checkInDate) }} — {{ formatDate(selectedGuest.checkOutDate) }}</p>
+                <p>{{ formatDetailDateRange(selectedGuest.checkInDate, selectedGuest.checkOutDate) }}</p>
               </div>
               <div>
                 <span class="section-label">Хозяин питомца</span>
                 <p>{{ selectedGuest.ownerName }}</p>
-                <a :href="`tel:${selectedGuest.ownerPhone}`">{{ selectedGuest.ownerPhone }}</a>
+                <a :href="`tel:${selectedGuest.ownerPhone}`">Тел. {{ formatPhone(selectedGuest.ownerPhone) }}</a>
               </div>
             </div>
 
@@ -350,17 +383,12 @@ function selectGuest(bookingId: number): void {
               <p>{{ selectedGuest.ownerComment || "Не заполнено." }}</p>
             </div>
 
-            <div v-if="hasCareInstructions(selectedGuest)" class="care-note">
-              <h4>Особенности ухода</h4>
-              <p v-if="selectedGuest.dietRestrictions">Питание: {{ selectedGuest.dietRestrictions }}</p>
-              <p v-if="selectedGuest.careInstructions">Уход: {{ selectedGuest.careInstructions }}</p>
-            </div>
-
+          </article>
             <section class="task-panel" aria-label="Задачи на день">
               <header>
                 <h4>Задачи на день</h4>
-                <span>{{ formatDate(selectedDate) }}</span>
-                <button v-if="canManageTasks" type="button" class="task-action" @click="openCreateTaskForm">
+                <span class="task-summary">{{ guestTaskSummary }}</span>
+                <button v-if="canManageTasks" type="button" class="task-action task-action--link" @click="openCreateTaskForm">
                   Добавить задачу
                 </button>
               </header>
@@ -430,7 +458,7 @@ function selectGuest(bookingId: number): void {
                     </span>
                   </label>
                   <span class="task-status">
-                    {{ task.completedAt ? `Выполнено в ${formatTime(task.completedAt)}` : "Не выполнено" }}
+                    {{ task.status === "COMPLETED" ? "Выполнено" : "Не выполнено" }}
                   </span>
                   <span v-if="canManageTasks && task.status === 'PENDING'" class="task-row-actions">
                     <button type="button" class="task-link" :disabled="taskSaving" @click="openEditTaskForm(task)">Изменить</button>
@@ -439,7 +467,7 @@ function selectGuest(bookingId: number): void {
                 </li>
               </ul>
             </section>
-          </article>
+          </template>
           <div v-else class="guest-detail empty-detail">
             <p v-if="loading">Загружаем данные…</p>
             <p v-else>Выберите питомца из списка.</p>
@@ -452,7 +480,7 @@ function selectGuest(bookingId: number): void {
 
 <style scoped>
 .dashboard-page {
-  width: min(1192px, calc(100% - 64px));
+  width: min(1192px, 82vw);
   margin: 0 auto;
   padding: 44px 0 34px;
 }
@@ -467,16 +495,40 @@ function selectGuest(bookingId: number): void {
 
 .page-heading h1 {
   margin: 0;
-  font-size: 28px;
+  font-size: 24px;
 }
 
-.page-heading input {
-  padding: 10px 12px;
+.dashboard-date-control {
+  position: relative;
+  display: flex;
+  width: 194px;
+  height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
   border: 1px solid #dfe4ec;
   border-radius: 8px;
   color: #29364a;
   background: #f6f7fa;
-  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dashboard-date-control::after {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20' fill='none' stroke='%23101318' stroke-width='1.8'%3E%3Crect x='3' y='4.5' width='14' height='13' rx='1.5'/%3E%3Cpath d='M6.5 2.5v4M13.5 2.5v4M3 8h14'/%3E%3C/svg%3E");
+  content: "";
+}
+
+.dashboard-date-control input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .section-label {
@@ -510,6 +562,10 @@ function selectGuest(bookingId: number): void {
   background: #202a3a;
 }
 
+.filter-chip--arrival:not(.selected) { color: #287c5b; background: #e7f4ed; }
+.filter-chip--departure:not(.selected) { color: #a26d00; background: #fff3d8; }
+.filter-chip--care:not(.selected) { color: #3e71df; background: #e5ecff; }
+
 .dashboard-columns {
   display: grid;
   grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.2fr);
@@ -529,7 +585,7 @@ function selectGuest(bookingId: number): void {
 .guest-list,
 .guest-detail {
   overflow: auto;
-  min-height: 360px;
+  min-height: 0;
   max-height: 620px;
   padding: 10px;
   border: 1px solid #dfe4ec;
@@ -541,6 +597,7 @@ function selectGuest(bookingId: number): void {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  max-height: 540px;
 }
 
 .guest-card {
@@ -564,6 +621,8 @@ function selectGuest(bookingId: number): void {
 
 .guest-card__main {
   display: grid;
+  min-width: 0;
+  flex: 1;
   gap: 7px;
 }
 
@@ -576,6 +635,10 @@ function selectGuest(bookingId: number): void {
   font-size: 12px;
 }
 
+.guest-card__main small:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guest-card__statuses,.detail-heading__statuses { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: 5px; }
+.guest-card__statuses { flex-wrap: wrap; }
+
 .status {
   flex-shrink: 0;
   padding: 6px 9px;
@@ -584,9 +647,12 @@ function selectGuest(bookingId: number): void {
 }
 
 .status--arrival {
-  color: #9a6200;
-  background: #fff4dc;
+  color: #287c5b;
+  background: #e7f4ed;
 }
+
+.status--care { color: #3e71df; background: #e5ecff; }
+.status--confirmed { color: #3e71df; background: #e5ecff; }
 
 .status--departure {
   color: #9a6200;
@@ -630,7 +696,7 @@ function selectGuest(bookingId: number): void {
   font-size: 12px;
 }
 
-.detail-heading .status {
+.detail-heading__statuses {
   margin-left: auto;
 }
 
@@ -682,8 +748,11 @@ function selectGuest(bookingId: number): void {
 }
 
 .task-panel {
-  margin-top: 20px;
-  border-top: 1px solid #dfe4ec;
+  margin-top: 14px;
+  padding: 0 12px 8px;
+  border: 1px solid #dfe4ec;
+  border-radius: 10px;
+  background: #fff;
 }
 
 .task-panel header {
@@ -698,6 +767,9 @@ function selectGuest(bookingId: number): void {
   margin: 0;
   font-size: 15px;
 }
+
+.task-summary { margin-left: auto; }
+.task-panel .task-action--link { flex: 0 0 auto; margin-left: 12px; font-size: 11px; }
 
 .task-action {
   padding: 8px 11px;
@@ -720,6 +792,8 @@ function selectGuest(bookingId: number): void {
   color: #39465b;
   background: #eef1f5;
 }
+
+.task-action--link { padding: 4px 0; color: #315fc9; background: transparent; text-decoration: underline; }
 
 .task-form {
   display: grid;
