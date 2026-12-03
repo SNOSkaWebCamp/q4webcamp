@@ -40,6 +40,8 @@ export interface DashboardGuest {
   ownerComment: string | null;
   dietRestrictions: string | null;
   careInstructions: string | null;
+  taskCount: number;
+  completedTaskCount: number;
 }
 
 export interface DashboardResponse {

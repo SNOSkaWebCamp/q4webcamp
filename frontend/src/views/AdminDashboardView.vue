@@ -102,6 +102,13 @@ function statusBadges(guest: DashboardGuest): Array<{ label: string; className: 
   return badges;
 }
 
+function guestAccentClass(guest: DashboardGuest): string {
+  if (guest.checkOutDate === selectedDate.value) return "guest-card--departure";
+  if (guest.checkInDate === selectedDate.value) return "guest-card--arrival";
+  if (hasCareInstructions(guest)) return "guest-card--care";
+  return "guest-card--arrival";
+}
+
 function formatDate(value: string): string {
   const [year, month, day] = value.split("-").map(Number);
   return new Intl.DateTimeFormat("ru-RU", {
@@ -340,13 +347,14 @@ function selectGuest(bookingId: number): void {
               v-for="guest in visibleGuests"
               :key="guest.bookingId"
               type="button"
-              :class="['guest-card', { active: guest.bookingId === selectedGuest?.bookingId }]"
+              :class="['guest-card', guestAccentClass(guest), { active: guest.bookingId === selectedGuest?.bookingId }]"
               @click="selectGuest(guest.bookingId)"
             >
               <span class="guest-card__main">
                 <strong>{{ guest.petName }}</strong>
                 <small>{{ petTypeLabel(guest.petType) }}<template v-if="guest.breed"> · {{ guest.breed }}</template> · {{ guest.boxName || "Бокс не назначен" }} · Бронь №{{ guest.bookingId }}</small>
                 <small>{{ formatCompactDateRange(guest.checkInDate, guest.checkOutDate) }}</small>
+                <small v-if="guest.taskCount > guest.completedTaskCount" class="guest-card__task-warning">Не все задачи на сегодня выполнены</small>
               </span>
               <span class="guest-card__statuses"><span v-for="badge in statusBadges(guest)" :key="badge.label" :class="['status', badge.className]">{{ badge.label }}</span></span>
             </button>
@@ -605,8 +613,9 @@ function selectGuest(bookingId: number): void {
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
-  padding: 14px;
+  padding: 11px 12px 11px 10px;
   border: 1px solid #e1e5eb;
+  border-left-width: 3px;
   border-radius: 8px;
   color: #29364a;
   background: #fff;
@@ -618,6 +627,13 @@ function selectGuest(bookingId: number): void {
   border-color: #3b6ff5;
   background: #eef3ff;
 }
+
+.guest-card--arrival { border-left-color: #2f9b5b; }
+.guest-card--departure { border-left-color: #c58a16; }
+.guest-card--care { border-left-color: #4479ee; }
+.guest-card.active.guest-card--arrival { border-left-color: #2f9b5b; }
+.guest-card.active.guest-card--departure { border-left-color: #c58a16; }
+.guest-card.active.guest-card--care { border-left-color: #4479ee; }
 
 .guest-card__main {
   display: grid;
@@ -636,6 +652,7 @@ function selectGuest(bookingId: number): void {
 }
 
 .guest-card__main small:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guest-card__task-warning { color: #e85a43 !important; font-size: 9px !important; line-height: 1.25; }
 .guest-card__statuses,.detail-heading__statuses { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: 5px; }
 .guest-card__statuses { flex-wrap: wrap; }
 
