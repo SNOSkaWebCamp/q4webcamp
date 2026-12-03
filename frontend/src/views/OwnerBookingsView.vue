@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { createBooking, createPet, getBookings, getPets, updateBookingStatus, type BookingRecord, type BoxSize, type PetRecord, type PetType } from "../api/crm";
+import { createBooking, createPet, getBookings, getPets, updateBookingStatus, type BookingRecord, type PetRecord, type PetType } from "../api/crm";
 import { authSession, endSession } from "../api/session";
 
 const router = useRouter();
@@ -19,14 +19,13 @@ const petId = ref("");
 const useExistingPet = ref(false);
 const createdPetId = ref<number | null>(null);
 const newPetName = ref("");
-const newPetBirthDate = ref("");
 const newPetType = ref<PetType | "">("");
 const newPetBreed = ref("");
-const preferredBoxSize = ref<BoxSize | "">("");
-const showBoxSizeHelp = ref(false);
+const newPetAge = ref("");
+const newPetCareInstructions = ref("");
+const consentAccepted = ref(false);
 const checkInDate = ref("");
 const checkOutDate = ref("");
-const ownerComment = ref("");
 const todayDate = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const cancelConfirmId = ref<number | null>(null);
 const cancellingId = ref<number | null>(null);
@@ -34,6 +33,14 @@ const cancelError = ref("");
 const cancelSuccess = ref("");
 
 const petById = computed(() => new Map(pets.value.map((pet) => [pet.id, pet])));
+const selectedPet = computed(() => (useExistingPet.value && petId.value ? petById.value.get(Number(petId.value)) ?? null : null));
+const stayNights = computed(() => {
+  if (!checkInDate.value || !checkOutDate.value) return 0;
+  return Math.max(0, Math.round((Date.parse(checkOutDate.value) - Date.parse(checkInDate.value)) / 86_400_000));
+});
+const summaryPetName = computed(() => selectedPet.value?.name || newPetName.value.trim() || "Не выбран");
+const summaryPetType = computed(() => selectedPet.value?.type || newPetType.value);
+const summaryPetTypeLabel = computed(() => summaryPetType.value === "DOG" ? "собака" : summaryPetType.value === "CAT" ? "кошка" : "вид не выбран");
 const reportsMode = computed(() => route.query.reports === "1");
 const visibleBookings = computed(() => {
   const source = reportsMode.value
@@ -66,18 +73,40 @@ function closeCreateForm(): void {
   useExistingPet.value = false;
   createdPetId.value = null;
   newPetName.value = "";
-  newPetBirthDate.value = "";
   newPetType.value = "";
   newPetBreed.value = "";
-  preferredBoxSize.value = "";
+  newPetAge.value = "";
+  newPetCareInstructions.value = "";
+  consentAccepted.value = false;
   checkInDate.value = "";
   checkOutDate.value = "";
-  ownerComment.value = "";
+}
+
+function birthDateFromAge(ageValue: string | number | null): string | undefined {
+  if (ageValue === null || String(ageValue).trim() === "") return undefined;
+  const ageYears = Number(ageValue);
+  if (!Number.isInteger(ageYears) || ageYears < 0 || ageYears > 40) return undefined;
+  const birthday = new Date();
+  birthday.setFullYear(birthday.getFullYear() - ageYears);
+  const localDate = new Date(birthday.getTime() - birthday.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 10);
+}
+
+function formatSummaryDate(value: string): string {
+  if (!value) return "—";
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" }).format(new Date(year, month - 1, day));
+}
+
+function formatSummaryMonth(value: string): string {
+  if (!value) return "";
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(new Date(year, month - 1, day));
 }
 
 async function saveBooking(): Promise<void> {
-  if ((!useExistingPet.value && (!newPetName.value.trim() || !newPetBirthDate.value || !newPetType.value)) ||
-      (useExistingPet.value && !petId.value) || !preferredBoxSize.value || !checkInDate.value || !checkOutDate.value || creating.value) return;
+  if ((!useExistingPet.value && (!newPetName.value.trim() || !newPetType.value || !newPetBreed.value.trim())) ||
+      (useExistingPet.value && !petId.value) || !checkInDate.value || !checkOutDate.value || !consentAccepted.value || creating.value) return;
   if (checkOutDate.value <= checkInDate.value) {
     createError.value = "Дата выезда должна быть позже даты заезда.";
     return;
@@ -91,10 +120,10 @@ async function saveBooking(): Promise<void> {
       const pet = await createPet({
         name: newPetName.value.trim(),
         type: newPetType.value as PetType,
-        breed: newPetBreed.value.trim() || null,
-        birthDate: newPetBirthDate.value,
+        breed: newPetBreed.value.trim(),
+        birthDate: birthDateFromAge(newPetAge.value),
         dietRestrictions: null,
-        careInstructions: null,
+        careInstructions: newPetCareInstructions.value.trim() || null,
         feedingTimes: [],
       });
       resolvedPetId = pet.id;
@@ -105,8 +134,7 @@ async function saveBooking(): Promise<void> {
       petId: resolvedPetId!,
       checkInDate: checkInDate.value,
       checkOutDate: checkOutDate.value,
-      ownerComment: ownerComment.value.trim() || null,
-      preferredBoxSize: preferredBoxSize.value as BoxSize,
+      ownerComment: null,
     });
     bookings.value = [created, ...bookings.value];
     selectedStatus.value = "ALL";
@@ -158,6 +186,34 @@ function statusLabel(status: BookingRecord["status"]): string {
   return labels[status];
 }
 
+function shortStatusLabel(status: BookingRecord["status"]): string {
+  const labels: Record<BookingRecord["status"], string> = {
+    PENDING: "Новая",
+    CONFIRMED: "Подтверждена",
+    CHECKED_IN: "Заселено",
+    CHECKED_OUT: "Выселено",
+    CANCELLED: "Отменена",
+  };
+  return labels[status];
+}
+
+function formatShortDateRange(start: string, end: string): string {
+  const parseDate = (value: string) => {
+    const [year, month, day] = value.split("-").map(Number);
+    return new Date(year, month - 1, day);
+  };
+  const startDate = parseDate(start);
+  const endDate = parseDate(end);
+  const startDay = new Intl.DateTimeFormat("ru-RU", { day: "2-digit" }).format(startDate);
+  const endLabel = new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "short", year: "numeric" }).format(endDate);
+  if (startDate.getMonth() === endDate.getMonth() && startDate.getFullYear() === endDate.getFullYear()) {
+    const monthYear = new Intl.DateTimeFormat("ru-RU", { month: "short", year: "numeric" }).format(endDate);
+    return `${startDay} — ${endDate.getDate()} ${monthYear}`;
+  }
+  const startLabel = new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "short", year: "numeric" }).format(startDate);
+  return `${startLabel} — ${endLabel}`;
+}
+
 function formatDate(value: string): string {
   const [year, month, day] = value.split("-").map(Number);
   return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" }).format(new Date(year, month - 1, day));
@@ -176,123 +232,111 @@ watch(() => route.query.reports, (value) => {
 </script>
 
 <template>
-  <div class="owner-app">
-    <aside class="owner-sidebar">
+  <div :class="['owner-app', { 'owner-app--create': createOpen }]">
+    <header v-if="createOpen" class="create-topbar">
+      <RouterLink to="/owner/bookings" class="create-brand">Передержка</RouterLink>
+      <nav aria-label="Навигация владельца">
+        <RouterLink to="/owner/bookings">Мои заявки</RouterLink>
+        <RouterLink to="/owner/pets">Мои питомцы</RouterLink>
+        <a href="#support">Помощь</a>
+      </nav>
+      <span class="create-user">{{ authSession.user?.fullName || "Владелец" }}</span>
+    </header>
+    <header v-else class="list-topbar"><RouterLink to="/owner/bookings" class="list-brand">Логотип</RouterLink><span>{{ authSession.user?.fullName || "Владелец" }}</span></header>
+    <aside v-if="!createOpen" class="owner-sidebar">
       <RouterLink to="/owner/bookings" class="brand">ZooCRM</RouterLink>
       <nav class="owner-nav" aria-label="Разделы владельца">
-        <RouterLink :to="{ name: 'owner-bookings', query: { new: '1' } }" :class="{ 'is-active': createOpen }">Новая заявка</RouterLink>
-        <RouterLink to="/owner/bookings" :class="{ 'is-active': !reportsMode && !createOpen }">Мои заявки</RouterLink>
-        <RouterLink :to="{ name: 'owner-bookings', query: { reports: '1' } }" :class="{ 'is-active': reportsMode }">Отчёты по питомцам</RouterLink>
+        <span class="nav-caption">РАЗДЕЛЫ</span>
+        <RouterLink :to="{ name: 'owner-bookings', query: { new: '1' } }"><span aria-hidden="true">＋</span> Новая заявка</RouterLink>
+        <RouterLink to="/owner/bookings" :class="{ 'is-active': !reportsMode && !createOpen }"><span aria-hidden="true">▤</span> Мои заявки</RouterLink>
+        <RouterLink :to="{ name: 'owner-bookings', query: { reports: '1' } }" :class="{ 'is-active': reportsMode }"><span aria-hidden="true">☑</span> Отчёты по питомцу</RouterLink>
       </nav>
       <div class="owner-identity"><span>{{ authSession.user?.fullName || "Владелец" }}</span><button type="button" @click="logout">Выйти</button></div>
     </aside>
 
     <main class="bookings-page">
       <div v-if="!createOpen" class="page-heading">
-        <div><p class="eyebrow">Личный кабинет</p><h1>{{ reportsMode ? "Отчёты по питомцам" : "Мои заявки" }}</h1><p class="subtitle">{{ reportsMode ? "Дневники ухода по завершённым и текущим проживаниям." : "Заявки и поездки ваших питомцев." }}</p></div>
+        <div><h1>{{ reportsMode ? "Отчёты по питомцам" : "Мои заявки" }}</h1></div>
         <div class="heading-actions">
-          <label class="filter-field"><span>Статус</span>
-            <select v-model="selectedStatus">
-              <option value="ALL">Все статусы</option><option value="PENDING">Ожидает подтверждения</option>
-              <option value="CONFIRMED">Подтверждено</option><option value="CHECKED_IN">На передержке</option>
-              <option value="CHECKED_OUT">Завершено</option><option value="CANCELLED">Отменено</option>
-            </select>
-          </label>
-          <button type="button" class="primary-button" :disabled="pets.length === 0" @click="createOpen = !createOpen; createError = ''">
-            {{ createOpen ? "Закрыть форму" : "Новая заявка" }}
+          <button type="button" class="primary-button create-booking-button" @click="createOpen = !createOpen; createError = ''">
+            <span aria-hidden="true">⊕</span> Создать заявку
           </button>
         </div>
       </div>
 
-      <div v-if="createOpen" class="new-booking-heading">
-        <RouterLink to="/owner/bookings">← Мои заявки</RouterLink>
-        <h1>Новая заявка</h1>
-      </div>
-      <form v-if="createOpen" class="booking-form booking-form--page" @submit.prevent="saveBooking">
-        <div class="form-heading"><h2>1. Дата проживания</h2><p>Выберите даты заезда и выезда.</p></div>
-        <div class="form-grid">
-          <label>Дата заезда<input v-model="checkInDate" type="date" :min="todayDate" required></label>
-          <label>Дата выезда<input v-model="checkOutDate" type="date" :min="checkInDate || todayDate" required></label>
+      <section v-if="createOpen" class="create-content">
+        <div class="create-breadcrumb"><RouterLink to="/owner/bookings">Личный кабинет</RouterLink><span>/</span><RouterLink to="/owner/bookings">Мои заявки</RouterLink><span>/</span><span>Новая заявка</span></div>
+        <div class="create-title"><h1>Создать заявку</h1><p>Забронируйте место и расскажите, как позаботиться о вашем питомце.</p></div>
+        <div class="create-columns">
+          <form class="booking-form booking-form--page" @submit.prevent="saveBooking">
+            <section class="create-section">
+              <div class="form-heading"><h2>1. Даты проживания</h2></div>
+              <div class="form-grid">
+                <label>Дата заезда *<input v-model="checkInDate" type="date" :min="todayDate" required></label>
+                <label>Дата выезда *<input v-model="checkOutDate" type="date" :min="checkInDate || todayDate" required></label>
+              </div>
+              <p v-if="stayNights > 0" class="stay-hint">{{ stayNights }} {{ stayNights === 1 ? "ночь" : stayNights < 5 ? "ночи" : "ночей" }} · Заезд с 10:00, выезд до 18:00</p>
+            </section>
+            <section class="create-section">
+              <div class="form-heading"><h2>2. О питомце</h2></div>
+              <button v-if="pets.length" type="button" class="existing-pet-toggle" @click="useExistingPet = !useExistingPet; petId = ''; createError = ''">{{ useExistingPet ? "Добавить нового питомца" : "Выбрать добавленного питомца" }}</button>
+              <div v-if="useExistingPet" class="form-grid">
+                <label class="wide-field">Питомец *<select v-model="petId" required><option disabled value="">Выберите питомца</option><option v-for="pet in pets" :key="pet.id" :value="String(pet.id)">{{ pet.name }} · {{ pet.type === "DOG" ? "собака" : "кошка" }}<template v-if="pet.breed"> · {{ pet.breed }}</template></option></select></label>
+                <label class="wide-field">Особенности ухода<textarea v-model="newPetCareInstructions" maxlength="2000" rows="3" placeholder="Расскажите о привычках и особенностях питомца"></textarea></label>
+              </div>
+              <div v-else class="form-grid">
+                <label>Кличка питомца *<input v-model="newPetName" maxlength="50" required placeholder="Введите кличку"></label>
+                <label>Вид питомца *<select v-model="newPetType" required><option disabled value="">Выберите вид</option><option value="DOG">Собака</option><option value="CAT">Кошка</option></select></label>
+                <label>Порода *<input v-model="newPetBreed" maxlength="50" required placeholder="Введите породу"></label>
+                <label>Возраст<input v-model="newPetAge" type="number" min="0" max="40" step="1" placeholder="Например, 3 года"></label>
+                <label class="wide-field">Особенности ухода<textarea v-model="newPetCareInstructions" maxlength="2000" rows="3" placeholder="Расскажите о привычках и особенностях питомца"></textarea></label>
+              </div>
+            </section>
+            <label class="consent-field"><input v-model="consentAccepted" type="checkbox" required><span>Согласен с правилами проживания и обработкой персональных данных</span></label>
+            <p v-if="createError" class="form-error" role="alert">{{ createError }}</p>
+            <div class="form-actions"><span class="required-note">* Обязательные поля</span><button type="submit" class="primary-button" :disabled="creating || !checkInDate || !checkOutDate || !consentAccepted || (useExistingPet ? !petId : !newPetName.trim() || !newPetType || !newPetBreed.trim())">{{ creating ? "Отправляем…" : "Отправить" }}</button></div>
+          </form>
+          <aside class="create-summary">
+            <section class="summary-card booking-summary-card">
+              <h2>Ваше бронирование</h2><span class="summary-caption">Питомец</span>
+              <p class="summary-pet">{{ summaryPetName }}<template v-if="summaryPetType"> · {{ summaryPetTypeLabel }}</template></p>
+              <div class="summary-dates"><div><span class="summary-caption">Заезд</span><strong>{{ formatSummaryDate(checkInDate) }}</strong></div><div><span class="summary-caption">Выезд</span><strong>{{ formatSummaryDate(checkOutDate) }}</strong></div></div>
+              <div class="summary-nights"><strong>{{ stayNights }} {{ stayNights === 1 ? "ночь" : stayNights < 5 ? "ночи" : "ночей" }}</strong><span>{{ formatSummaryMonth(checkInDate) }}</span></div>
+            </section>
+            <section class="summary-card next-steps"><h2>Что будет дальше</h2>
+              <div class="next-step"><span>01</span><p><strong>Проверим свободные места</strong><small>Администратор подтвердит заявку.</small></p></div>
+              <div class="next-step"><span>02</span><p><strong>Пришлём подтверждение</strong><small>Статус появится в ваших заявках.</small></p></div>
+              <div class="next-step"><span>03</span><p><strong>Будем ждать на заезд</strong><small>Возьмите ветпаспорт и привычный корм.</small></p></div>
+            </section>
+          </aside>
         </div>
-        <div class="form-heading"><h2>2. О питомце</h2><p>Заполните данные питомца для заявки.</p></div>
-        <button v-if="pets.length" type="button" class="existing-pet-toggle" @click="useExistingPet = !useExistingPet; petId = ''; createError = ''">
-          {{ useExistingPet ? "Добавить нового питомца" : "Выбрать добавленного питомца" }}
-        </button>
-        <div v-if="useExistingPet" class="form-grid">
-          <label class="wide-field">Питомец<select v-model="petId" required><option disabled value="">Выберите питомца</option><option v-for="pet in pets" :key="pet.id" :value="String(pet.id)">{{ pet.name }} · {{ pet.type === "DOG" ? "собака" : "кошка" }}<template v-if="pet.breed"> · {{ pet.breed }}</template></option></select></label>
-        </div>
-        <div v-else class="form-grid">
-          <label>Кличка питомца<input v-model="newPetName" maxlength="50" required placeholder="Введите кличку"></label>
-          <label>Дата рождения<input v-model="newPetBirthDate" type="date" :max="todayDate" required></label>
-          <fieldset class="choice-field wide-field"><legend>Тип питомца</legend><div class="choice-buttons"><button type="button" :aria-pressed="newPetType === 'DOG'" @click="newPetType = 'DOG'">Собака</button><button type="button" :aria-pressed="newPetType === 'CAT'" @click="newPetType = 'CAT'">Кошка</button></div></fieldset>
-          <label class="wide-field">Порода питомца<input v-model="newPetBreed" maxlength="50" placeholder="Введите породу"></label>
-        </div>
-        <div class="form-heading"><h2>3. Тип бокса</h2><p>Выберите желаемый размер бокса.</p></div>
-        <fieldset class="choice-field"><legend>Размер бокса</legend><div class="choice-buttons choice-buttons--sizes"><button type="button" :aria-pressed="preferredBoxSize === 'S'" @click="preferredBoxSize = 'S'">S · Малый</button><button type="button" :aria-pressed="preferredBoxSize === 'M'" @click="preferredBoxSize = 'M'">M · Средний</button><button type="button" :aria-pressed="preferredBoxSize === 'L'" @click="preferredBoxSize = 'L'">L · Большой</button></div></fieldset>
-        <button type="button" class="box-size-help" @click="showBoxSizeHelp = true">Посмотреть параметры бокса</button>
-        <div class="form-heading"><h2>4. Комментарии</h2><p>Укажите пожелания и важные сведения для администратора.</p></div>
-        <div class="form-grid">
-          <label class="wide-field">Комментарий для администратора<textarea v-model="ownerComment" maxlength="2000" rows="3" placeholder="Пожелания и важная информация"></textarea><small>{{ ownerComment.length }}/2000</small></label>
-        </div>
-        <p v-if="createError" class="form-error" role="alert">{{ createError }}</p>
-        <div class="form-actions"><button type="button" class="secondary-button" :disabled="creating" @click="closeCreateForm">Отмена</button><button type="submit" class="primary-button" :disabled="creating || !checkInDate || !checkOutDate || !preferredBoxSize || (useExistingPet ? !petId : !newPetName.trim() || !newPetBirthDate || !newPetType)">{{ creating ? "Отправляем…" : "Создать заявку" }}</button></div>
-      </form>
+        <footer id="support" class="create-footer"><span>Нужна помощь с бронированием? Напишите администратору</span><span>Ответим ежедневно с 09:00 до 21:00</span></footer>
+      </section>
       <p v-if="createSuccess" class="success-message" role="status">{{ createSuccess }}</p>
       <p v-if="cancelSuccess" class="success-message" role="status">{{ cancelSuccess }}</p>
 
       <template v-if="!createOpen">
-      <div class="list-toolbar"><span>{{ visibleBookings.length }} {{ visibleBookings.length === 1 ? "заявка" : "заявок" }}</span><button type="button" :disabled="loading" @click="loadBookings">{{ loading ? "Обновляем…" : "Обновить" }}</button></div>
+      <div class="list-toolbar"><span>{{ visibleBookings.length }} {{ visibleBookings.length === 1 ? "заявка" : "заявок" }}</span></div>
       <p v-if="loading" class="state-card">Загружаем бронирования…</p>
       <div v-else-if="errorMessage" class="state-card error-state" role="alert"><span>{{ errorMessage }}</span><button type="button" @click="loadBookings">Повторить</button></div>
-      <div v-else-if="bookings.length === 0" class="state-card empty-state"><span class="empty-icon" aria-hidden="true">▤</span><h2>{{ reportsMode ? "Отчётов пока нет" : "Бронирований пока нет" }}</h2><p>{{ reportsMode ? "Завершённые и текущие проживания появятся здесь." : pets.length ? "Создайте первую заявку на размещение." : "Сначала добавьте питомца в разделе «Мои питомцы»." }}</p><RouterLink v-if="!reportsMode && !pets.length" to="/owner/pets">Перейти к питомцам</RouterLink></div>
+      <div v-else-if="bookings.length === 0" class="state-card empty-state"><span class="empty-icon" aria-hidden="true">▤</span><h2>{{ reportsMode ? "Отчётов пока нет" : "Заявок пока нет" }}</h2><p>{{ reportsMode ? "Завершённые и текущие проживания появятся здесь." : "Создайте первую заявку на размещение." }}</p></div>
       <div v-else-if="visibleBookings.length === 0" class="state-card">{{ reportsMode ? "Отчётов по питомцам пока нет." : "Бронирований с таким статусом нет." }}</div>
       <section v-else class="booking-list" aria-label="Список бронирований">
-        <article v-for="booking in visibleBookings" :key="booking.id" class="booking-card">
-          <div class="booking-card__heading">
-            <div class="pet-heading"><span class="pet-avatar" aria-hidden="true">{{ petById.get(booking.petId)?.type === "DOG" ? "П" : "К" }}</span><div><h2>{{ petById.get(booking.petId)?.name || `Питомец #${booking.petId}` }}</h2><span>{{ petById.get(booking.petId)?.type === "DOG" ? "Собака" : "Кошка" }}</span></div></div>
-            <span :class="['status-badge', `status-badge--${booking.status.toLowerCase()}`]">{{ statusLabel(booking.status) }}</span>
-          </div>
-          <dl class="booking-details">
-            <div><dt>Заезд</dt><dd>{{ formatDate(booking.checkInDate) }}</dd></div>
-            <div><dt>Выезд</dt><dd>{{ formatDate(booking.checkOutDate) }}</dd></div>
-            <div><dt>Номер заявки</dt><dd>#{{ booking.id }}</dd></div>
-          </dl>
-          <p v-if="booking.ownerComment" class="owner-comment"><strong>Комментарий:</strong> {{ booking.ownerComment }}</p>
-          <RouterLink class="details-link" :to="{ name: 'owner-booking-detail', params: { id: booking.id } }">Подробнее о заявке</RouterLink>
-          <RouterLink v-if="booking.status === 'CHECKED_IN' || booking.status === 'CHECKED_OUT'" class="report-link" :to="{ name: 'owner-care-report', params: { id: booking.id } }">Дневник ухода</RouterLink>
-          <div v-if="booking.status === 'PENDING'" class="booking-actions">
-            <template v-if="cancelConfirmId !== booking.id">
-              <button type="button" class="cancel-link" :disabled="cancellingId !== null" @click="cancelConfirmId = booking.id; cancelError = ''">Отменить заявку</button>
-            </template>
-            <div v-else class="cancel-confirm" role="group" :aria-label="`Подтверждение отмены заявки ${booking.id}`">
-              <span>Отменить эту заявку?</span>
-              <button type="button" class="confirm-cancel" :disabled="cancellingId === booking.id" @click="cancelBooking(booking.id)">{{ cancellingId === booking.id ? "Отменяем…" : "Да, отменить" }}</button>
-              <button type="button" class="keep-booking" :disabled="cancellingId === booking.id" @click="cancelConfirmId = null; cancelError = ''">Оставить</button>
+        <RouterLink v-for="booking in visibleBookings" :key="booking.id" class="booking-card" :to="{ name: 'owner-booking-detail', params: { id: booking.id } }">
+          <div class="booking-card__body">
+            <div class="booking-card__summary">
+              <h2>{{ petById.get(booking.petId)?.name || `Питомец #${booking.petId}` }}</h2>
+              <p>{{ petById.get(booking.petId)?.type === "DOG" ? "Собака" : "Кошка" }}<template v-if="petById.get(booking.petId)?.breed"> · {{ petById.get(booking.petId)?.breed }}</template><template v-if="booking.boxId"> · Бокс {{ String(booking.boxId).padStart(2, "0") }}</template><template v-if="booking.preferredBoxSize"> · {{ booking.preferredBoxSize }} — {{ booking.preferredBoxSize === "S" ? "Малый" : booking.preferredBoxSize === "M" ? "Средний" : "Большой" }}</template><template v-else-if="!booking.boxId"> · Бокс —</template> · Бронь №{{ booking.id }}</p>
+              <time>{{ formatShortDateRange(booking.checkInDate, booking.checkOutDate) }}</time>
             </div>
-            <p v-if="cancelConfirmId === booking.id && cancelError" class="cancel-error" role="alert">{{ cancelError }}</p>
+            <div class="booking-card__actions">
+              <span :class="['status-badge', `status-badge--${booking.status.toLowerCase()}`]">{{ shortStatusLabel(booking.status) }}</span>
+            </div>
           </div>
-        </article>
+        </RouterLink>
       </section>
       </template>
     </main>
-    <div v-if="showBoxSizeHelp" class="box-help-overlay" @click.self="showBoxSizeHelp = false">
-      <section class="box-help-dialog" role="dialog" aria-modal="true" aria-labelledby="box-help-title">
-        <button type="button" class="box-help-close" aria-label="Закрыть" @click="showBoxSizeHelp = false">×</button>
-        <h2 id="box-help-title">Параметры боксов</h2>
-        <p>Сравните размеры и выберите подходящий вариант для питомца.</p>
-        <div class="box-help-table-wrap">
-          <table class="box-help-table">
-            <thead><tr><th>Размер</th><th>Габариты<br>(Д × Ш × В, см)</th><th>Для кого<br>(собаки)</th><th>Для кого<br>(кошки)</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">S</th><td>60 × 45 × 45</td><td>до 5 кг<br>(чихуахуа, шпиц)</td><td>2–3 обычные кошки<br>или 1 крупная (мейн-кун)</td></tr>
-              <tr><th scope="row">M</th><td>95 × 70 × 75</td><td>до 25 кг<br>(корги, бигль)</td><td>3–4 кошки или<br>2 крупных с запасом</td></tr>
-              <tr><th scope="row">L</th><td>120 × 90 × 100</td><td>до 45 кг<br>(лабрадор, овчарка)</td><td>группа из 4–6 кошек<br>или 2–3 крупных + котята</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <button type="button" class="box-help-done" @click="showBoxSizeHelp = false">Понятно</button>
-      </section>
-    </div>
   </div>
 </template>
 
@@ -390,6 +434,148 @@ h1 { margin: 0; color: #202a3a; font-size: 29px; }
 .empty-state h2 { margin: 12px 0 6px; color: #29364a; font-size: 17px; }
 .empty-state p { margin: 0; }
 .empty-icon { margin: 0 auto; border-radius: 50%; font-size: 20px; }
+/* Creation page follows the two-column Figma booking layout. */
+.owner-app--create { display: block; min-height: 100vh; background: #fff; }
+.create-topbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 68px; padding: 0 max(28px, calc((100% - 1200px) / 2)); border-bottom: 1px solid #e6e9ef; }
+.create-brand { color: #29364a; font-size: 16px; font-weight: 700; text-decoration: none; }
+.create-topbar nav { display: flex; gap: 28px; }
+.create-topbar nav a,.create-user { color: #68758a; font-size: 12px; text-decoration: none; }
+.create-topbar nav a:hover { color: #29364a; }
+.create-user { justify-self: end; color: #29364a; }
+.create-content { width: min(1200px, calc(100% - 56px)); margin: 0 auto; padding: 22px 0 24px; }
+.create-breadcrumb { display: flex; gap: 8px; color: #8a94a5; font-size: 10px; }
+.create-breadcrumb a { color: inherit; text-decoration: none; }
+.create-title { margin: 13px 0 16px; }
+.create-title h1 { font-size: 24px; }
+.create-title p { margin: 6px 0 0; color: #748096; font-size: 12px; }
+.create-columns { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, .9fr); align-items: start; gap: 18px; }
+.booking-form--page { width: auto; gap: 0; margin: 0; padding: 14px; border-color: #e3e8f0; border-radius: 8px; }
+.create-section { padding: 0 0 13px; }
+.create-section + .create-section { padding-top: 12px; border-top: 1px solid #edf0f4; }
+.booking-form--page .form-heading { margin: 0 0 9px; }
+.booking-form--page .form-heading h2 { color: #364257; font-size: 14px; }
+.booking-form--page .form-grid { gap: 11px 14px; }
+.booking-form--page .form-grid label { gap: 5px; }
+.booking-form--page .form-grid input,.booking-form--page .form-grid select,.booking-form--page .form-grid textarea { border-color: #e0e5ed; border-radius: 6px; background: #f7f8fb; font-size: 12px; }
+.booking-form--page .form-grid input,.booking-form--page .form-grid select { height: 36px; }
+.booking-form--page .form-grid textarea { min-height: 54px; }
+.stay-hint { margin: 7px 0 0; color: #818c9f; font-size: 10px; }
+.existing-pet-toggle { margin: -2px 0 9px; font-size: 11px; }
+.consent-field { display: flex; align-items: flex-start; gap: 7px; padding: 11px 0; border-top: 1px solid #edf0f4; color: #68758a; font-size: 10px; line-height: 1.4; }
+.consent-field input { width: 14px; height: 14px; margin: 0; accent-color: #29364a; }
+.form-actions { align-items: center; padding-top: 9px; border-top: 1px solid #edf0f4; }
+.required-note { margin-right: auto; color: #8792a4; font-size: 10px; }
+.booking-form--page .primary-button { min-width: 124px; min-height: 34px; padding: 7px 14px; font-size: 11px; }
+.create-summary { display: grid; gap: 14px; }
+.summary-card { padding: 17px 16px; border: 1px solid #e3e8f0; border-radius: 8px; background: #fff; }
+.booking-summary-card { background: #f7f8fb; }
+.summary-card h2 { margin: 0 0 14px; color: #364257; font-size: 14px; }
+.summary-caption { display: block; color: #8a94a5; font-size: 10px; }
+.summary-pet { margin: 4px 0 10px; padding-bottom: 9px; border-bottom: 1px solid #e5e8ee; color: #364257; font-size: 12px; }
+.summary-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.summary-dates strong { display: block; margin-top: 4px; color: #364257; font-size: 11px; font-weight: 400; }
+.summary-nights { display: grid; gap: 3px; margin-top: 12px; padding: 10px; border-radius: 6px; background: #fff; }
+.summary-nights strong { color: #364257; font-size: 11px; }
+.summary-nights span { color: #8a94a5; font-size: 9px; }
+.next-steps { padding-bottom: 12px; }
+.next-steps h2 { margin-bottom: 12px; }
+.next-step { display: grid; grid-template-columns: 20px 1fr; gap: 8px; margin-top: 12px; }
+.next-step > span { color: #657187; font-size: 9px; }
+.next-step p { display: grid; gap: 3px; margin: 0; }
+.next-step strong { color: #536078; font-size: 10px; }
+.next-step small { color: #8a94a5; font-size: 9px; line-height: 1.4; }
+.create-footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 20px; color: #8a94a5; font-size: 9px; }
+/* Requests list layout from the Figma screen. */
+.owner-app:not(.owner-app--create) { display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: 68px minmax(0, 1fr); min-height: 100vh; background: #fff; }
+.list-topbar { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; justify-content: space-between; padding: 0 max(28px, calc((100% - 1120px) / 2)); border-bottom: 1px solid #e8ebf0; background: #fff; }
+.list-brand { color: #202a3a; font-size: 16px; font-weight: 700; text-decoration: none; }
+.list-topbar > span { color: #303b4e; font-size: 11px; font-weight: 600; }
+.owner-app:not(.owner-app--create) .owner-sidebar { grid-column: 1; grid-row: 2; position: relative; top: auto; height: auto; min-height: 0; margin: 20px 20px 28px 28px; padding: 15px 14px; border: 1px solid #e3e8f0; border-radius: 8px; }
+.owner-app:not(.owner-app--create) .owner-sidebar .brand,.owner-app:not(.owner-app--create) .owner-identity { display: none; }
+.owner-app:not(.owner-app--create) .owner-nav { gap: 5px; margin-top: 0; }
+.nav-caption { padding: 3px 6px 6px; color: #8792a4; font-size: 9px; }
+.owner-app:not(.owner-app--create) .owner-nav a { min-height: 34px; gap: 7px; padding: 0 8px; border: 1px solid transparent; border-radius: 5px; font-size: 10px; }
+.owner-app:not(.owner-app--create) .owner-nav a span { width: 14px; color: #4c596c; font-size: 13px; }
+.owner-app:not(.owner-app--create) .owner-nav a.is-active { border-color: #9ab4eb; color: #3a66bd; background: #edf3ff; }
+.owner-app:not(.owner-app--create) .owner-nav a.is-active span { color: #3a66bd; }
+.owner-app:not(.owner-app--create) .bookings-page { grid-column: 2; grid-row: 2; width: min(920px, calc(100% - 60px)); margin: 0 0 0 40px; padding: 26px 0 48px; }
+.owner-app:not(.owner-app--create) .page-heading { align-items: center; margin-bottom: 12px; }
+.owner-app:not(.owner-app--create) .page-heading h1 { font-size: 18px; }
+.owner-app:not(.owner-app--create) .heading-actions { align-items: center; }
+.create-booking-button { display: inline-flex; min-height: 32px; align-items: center; gap: 7px; padding: 0 12px; border-radius: 5px; font-size: 10px; }
+.create-booking-button span { font-size: 15px; line-height: 1; }
+.owner-app:not(.owner-app--create) .list-toolbar { justify-content: flex-start; margin: 0; padding: 0 12px 8px; font-size: 10px; }
+.owner-app:not(.owner-app--create) .booking-list { min-height: 460px; align-content: start; gap: 12px; padding: 14px 10px; border: 1px solid #e3e8f0; border-radius: 8px; background: #fff; }
+.owner-app:not(.owner-app--create) .booking-card { display: block; padding: 13px 15px; border-color: #e3e8f0; border-left: 2px solid #cfd6e1; border-radius: 6px; box-shadow: none; color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .15s; }
+.owner-app:not(.owner-app--create) .booking-card:hover { border-color: #b7c5df; box-shadow: 0 2px 8px rgb(34 48 69 / 6%); }
+.owner-app:not(.owner-app--create) .booking-card:has(.status-badge--pending) { border-left-color: #ff7758; }
+.owner-app:not(.owner-app--create) .booking-card:has(.status-badge--checked_in) { border-left-color: #9debd9; }
+.owner-app:not(.owner-app--create) .booking-card__body { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.booking-card__summary { min-width: 0; }
+.booking-card__summary h2 { margin: 0 0 5px; color: #364257; font-size: 13px; }
+.booking-card__summary p { overflow: hidden; margin: 0 0 7px; color: #8792a4; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.booking-card__summary time { color: #536078; font-size: 10px; }
+.booking-card__actions { display: grid; justify-items: end; gap: 5px; flex: 0 0 auto; }
+.owner-app:not(.owner-app--create) .status-badge { padding: 4px 8px; border-radius: 4px; font-size: 9px; }
+.owner-app:not(.owner-app--create) .status-badge--pending { color: #fff; background: #f65e37; }
+.owner-app:not(.owner-app--create) .status-badge--checked_in { color: #198873; background: #a9f3e3; }
+.owner-app:not(.owner-app--create) .status-badge--checked_out,.owner-app:not(.owner-app--create) .status-badge--cancelled { color: #536078; background: #c9d0dc; }
+.owner-app:not(.owner-app--create) .state-card { min-height: 460px; display: grid; align-content: center; justify-items: center; gap: 9px; border-radius: 8px; }
+.owner-app:not(.owner-app--create) .empty-icon { margin: 0; }
+.owner-app:not(.owner-app--create) .empty-state h2 { margin: 2px 0; font-size: 16px; }
+.owner-app:not(.owner-app--create) .empty-state p { max-width: 420px; }
+.owner-app:not(.owner-app--create) .success-message { margin-bottom: 10px; font-size: 11px; }
+/* Responsive requests page: wider working area with balanced outer margins. */
+.owner-app:not(.owner-app--create) { grid-template-columns: clamp(24px, 5vw, 96px) clamp(210px, 17vw, 260px) clamp(32px, 5vw, 80px) minmax(0, 1fr) clamp(24px, 5vw, 96px); grid-template-rows: 68px minmax(0, 1fr); }
+.owner-app:not(.owner-app--create) .list-topbar { min-height: 68px; padding: 0 clamp(24px, 5vw, 96px); }
+.owner-app:not(.owner-app--create) .owner-sidebar { grid-column: 2; grid-row: 2; width: auto; height: auto; min-height: 520px; margin: 20px 0 28px; padding: 20px 18px; }
+.owner-app:not(.owner-app--create) .bookings-page { grid-column: 4; grid-row: 2; width: 100%; max-width: none; margin: 0; padding: 26px 0 48px; }
+.owner-app:not(.owner-app--create) .page-heading { min-height: 42px; margin: 0 0 14px; }
+.owner-app:not(.owner-app--create) .page-heading h1 { font-size: 24px; }
+.owner-app:not(.owner-app--create) .list-toolbar { padding: 0 14px 10px; font-size: 12px; }
+.owner-app:not(.owner-app--create) .booking-list { min-height: 483px; gap: 15px; padding: 15px 12px; }
+.owner-app:not(.owner-app--create) .booking-card { min-height: 92px; padding: 14px 15px; }
+.owner-app:not(.owner-app--create) .booking-card__body { align-items: stretch; }
+.owner-app:not(.owner-app--create) .booking-card__summary h2 { font-size: 16px; }
+.owner-app:not(.owner-app--create) .booking-card__summary p,.owner-app:not(.owner-app--create) .booking-card__summary time { font-size: 12px; }
+.owner-app:not(.owner-app--create) .booking-card__summary p { margin-bottom: 7px; }
+.owner-app:not(.owner-app--create) .booking-card__actions { min-width: 84px; align-self: end; margin-bottom: 0; }
+.owner-app:not(.owner-app--create) .status-badge { padding: 6px 12px; font-size: 11px; }
+.owner-app:not(.owner-app--create) .owner-nav { gap: 8px; }
+.owner-app:not(.owner-app--create) .owner-nav a { min-height: 44px; padding: 0 12px; font-size: 13px; }
+.owner-app:not(.owner-app--create) .nav-caption { padding: 4px 10px 8px; font-size: 10px; }
+.create-booking-button { min-height: 42px; padding: 0 16px; font-size: 12px; }
+@media (max-width: 850px) {
+  .owner-app:not(.owner-app--create) { grid-template-columns: minmax(16px, 1fr); grid-template-rows: 60px auto 1fr; }
+  .owner-app:not(.owner-app--create) .list-topbar { grid-column: 1; grid-row: 1; min-height: 60px; padding: 0 18px; }
+  .owner-app:not(.owner-app--create) .owner-sidebar { grid-column: 1; grid-row: 2; width: auto; height: auto; min-height: 0; margin: 12px 16px 0; }
+  .owner-app:not(.owner-app--create) .bookings-page { grid-column: 1; grid-row: 3; width: calc(100% - 32px); margin: 0 auto; padding: 20px 0 32px; }
+  .owner-app:not(.owner-app--create) .booking-list { min-height: 360px; }
+}
+@media (max-width: 760px) {
+  .create-topbar { grid-template-columns: 1fr auto; gap: 8px; padding: 12px 18px; }
+  .create-topbar nav { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; gap: 12px; }
+  .create-user { grid-column: 2; grid-row: 1; }
+  .create-content { width: calc(100% - 32px); padding-top: 18px; }
+  .create-columns { grid-template-columns: 1fr; }
+  .create-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .create-summary { grid-template-columns: 1fr; }
+  .create-footer { flex-direction: column; gap: 8px; }
+  .booking-form--page .form-grid { grid-template-columns: 1fr; }
+  .booking-form--page .wide-field { grid-column: auto; }
+}
+@media (max-width: 700px) {
+  .owner-app:not(.owner-app--create) { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
+  .owner-app:not(.owner-app--create) .list-topbar { grid-column: 1; grid-row: 1; min-height: 56px; padding: 0 16px; }
+  .owner-app:not(.owner-app--create) .owner-sidebar { grid-column: 1; grid-row: 2; margin: 10px 14px 0; padding: 10px; }
+  .owner-app:not(.owner-app--create) .owner-nav { display: flex; flex-wrap: wrap; }
+  .owner-app:not(.owner-app--create) .owner-nav .nav-caption { flex-basis: 100%; }
+  .owner-app:not(.owner-app--create) .bookings-page { grid-column: 1; grid-row: 3; width: calc(100% - 28px); margin: 0 auto; padding: 20px 0 32px; }
+  .owner-app:not(.owner-app--create) .page-heading { align-items: flex-start; }
+  .owner-app:not(.owner-app--create) .state-card { min-height: 320px; }
+}
 @media (max-width: 700px) { .owner-app { grid-template-columns: 1fr; } .owner-sidebar { position: static; height: auto; gap: 14px; padding: 14px 16px; border-right: 0; border-bottom: 1px solid #e3e7ed; } .owner-nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 0; } .owner-nav a { min-height: 34px; padding: 0 8px; font-size: 11px; } .owner-identity { display: flex; justify-content: space-between; align-items: center; margin-top: 0; padding-top: 10px; } .bookings-page { width: calc(100% - 28px); padding-top: 28px; } .page-heading { align-items: stretch; flex-direction: column; } h1 { font-size: 25px; } .heading-actions { align-items: stretch; flex-direction: column; } .filter-field select { width: 100%; } .form-grid { grid-template-columns: 1fr; } .wide-field { grid-column: auto; } .booking-details,.owner-comment,.booking-actions,.details-link,.report-link { margin-left: 0; } .booking-form--page { padding: 16px; } .box-help-overlay { padding: 12px; } .box-help-dialog { padding: 18px 14px; } }
 @media (max-width: 460px) { .booking-card { padding: 15px; } .booking-card__heading { align-items: flex-start; flex-direction: column; } .booking-details { gap: 16px; } }
 </style>
