@@ -1,7 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import AdminShell from "../components/AdminShell.vue";
-import { getDashboard, type DashboardGuest, type DashboardResponse } from "../api/crm";
+import {
+  getDashboard,
+  getTasks,
+  createTask,
+  updateTask,
+  deleteTask,
+  toggleTask,
+  type DailyTask,
+  type DailyTaskType,
+  type DailyTaskInput,
+  type DashboardGuest,
+  type DashboardResponse,
+} from "../api/crm";
 
 type GuestFilter = "all" | "arrivals" | "departures" | "care";
 
@@ -17,8 +29,21 @@ const selectedDate = ref(todayString());
 const selectedFilter = ref<GuestFilter>("all");
 const selectedBookingId = ref<number | null>(null);
 const dashboard = ref<DashboardResponse | null>(null);
+const tasks = ref<DailyTask[]>([]);
 const loading = ref(false);
+const tasksLoading = ref(false);
+const togglingTaskId = ref<number | null>(null);
 const errorMessage = ref("");
+const taskErrorMessage = ref("");
+const taskFormError = ref("");
+const taskSaving = ref(false);
+const taskFormOpen = ref(false);
+const editingTaskId = ref<number | null>(null);
+const taskTitle = ref("");
+const taskType = ref<DailyTaskType>("CUSTOM");
+const taskDate = ref(selectedDate.value);
+const taskTime = ref("");
+const taskComment = ref("");
 
 const guests = computed(() => dashboard.value?.guests ?? []);
 const careGuests = computed(() => guests.value.filter(hasCareInstructions));
@@ -38,6 +63,17 @@ const visibleGuests = computed(() => {
 const selectedGuest = computed(() =>
   visibleGuests.value.find((guest) => guest.bookingId === selectedBookingId.value) ?? visibleGuests.value[0] ?? null,
 );
+const guestTasks = computed(() =>
+  tasks.value.filter((task) => task.bookingId === selectedGuest.value?.bookingId),
+);
+const canManageTasks = computed(() => selectedGuest.value?.bookingStatus === "CHECKED_IN");
+const lastTaskDate = computed(() => {
+  const checkOutDate = selectedGuest.value?.checkOutDate;
+  if (!checkOutDate) return "";
+  const [year, month, day] = checkOutDate.split("-").map(Number);
+  const date = new Date(year, month - 1, day - 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+});
 
 function hasCareInstructions(guest: DashboardGuest): boolean {
   return Boolean(guest.careInstructions?.trim() || guest.dietRestrictions?.trim());
@@ -70,33 +106,153 @@ function formatDate(value: string): string {
   }).format(new Date(year, month - 1, day, 12));
 }
 
+function formatTime(value: string): string {
+  return new Intl.DateTimeFormat("ru-RU", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
 async function loadDashboard(): Promise<void> {
   loading.value = true;
+  tasksLoading.value = true;
   errorMessage.value = "";
-  try {
-    dashboard.value = await getDashboard(selectedDate.value);
+  taskErrorMessage.value = "";
+
+  const [dashboardResult, taskResult] = await Promise.allSettled([
+    getDashboard(selectedDate.value),
+    getTasks(selectedDate.value),
+  ]);
+
+  if (dashboardResult.status === "fulfilled") {
+    dashboard.value = dashboardResult.value;
     if (!dashboard.value.guests.some((guest) => guest.bookingId === selectedBookingId.value)) {
       selectedBookingId.value = dashboard.value.guests[0]?.bookingId ?? null;
     }
-  } catch (error) {
+  } else {
     dashboard.value = null;
     selectedBookingId.value = null;
-    errorMessage.value = error instanceof Error ? error.message : "Не удалось загрузить список постояльцев.";
+    errorMessage.value = dashboardResult.reason instanceof Error
+      ? dashboardResult.reason.message
+      : "Не удалось загрузить список постояльцев.";
+  }
+
+  if (taskResult.status === "fulfilled") {
+    tasks.value = taskResult.value;
+  } else {
+    tasks.value = [];
+    taskErrorMessage.value = taskResult.reason instanceof Error
+      ? taskResult.reason.message
+      : "Не удалось загрузить задачи.";
+  }
+
+  loading.value = false;
+  tasksLoading.value = false;
+}
+
+async function changeTaskStatus(task: DailyTask): Promise<void> {
+  if (togglingTaskId.value !== null) return;
+
+  togglingTaskId.value = task.id;
+  taskErrorMessage.value = "";
+  try {
+    const updatedTask = await toggleTask(task.id);
+    tasks.value = tasks.value.map((item) => item.id === updatedTask.id ? updatedTask : item);
+  } catch (error) {
+    taskErrorMessage.value = error instanceof Error ? error.message : "Не удалось изменить задачу.";
   } finally {
-    loading.value = false;
+    togglingTaskId.value = null;
+  }
+}
+
+function closeTaskForm(): void {
+  taskFormOpen.value = false;
+  editingTaskId.value = null;
+  taskFormError.value = "";
+  taskTitle.value = "";
+  taskType.value = "CUSTOM";
+  taskDate.value = selectedDate.value;
+  taskTime.value = "";
+  taskComment.value = "";
+}
+
+function openCreateTaskForm(): void {
+  closeTaskForm();
+  taskFormOpen.value = true;
+}
+
+function openEditTaskForm(task: DailyTask): void {
+  editingTaskId.value = task.id;
+  taskTitle.value = task.title;
+  taskType.value = task.type;
+  taskDate.value = task.taskDate;
+  taskTime.value = task.scheduledTime ?? "";
+  taskComment.value = task.comment ?? "";
+  taskFormError.value = "";
+  taskFormOpen.value = true;
+}
+
+async function saveTask(): Promise<void> {
+  const guest = selectedGuest.value;
+  if (!guest || !canManageTasks.value || taskSaving.value) return;
+
+  taskSaving.value = true;
+  taskFormError.value = "";
+  const input: DailyTaskInput = {
+    ...(editingTaskId.value === null ? { bookingId: guest.bookingId } : {}),
+    title: taskTitle.value.trim(),
+    type: taskType.value,
+    taskDate: taskDate.value,
+    scheduledTime: taskTime.value || null,
+    comment: taskComment.value.trim() || null,
+  };
+
+  try {
+    if (editingTaskId.value === null) {
+      await createTask(input);
+    } else {
+      await updateTask(editingTaskId.value, input);
+    }
+    closeTaskForm();
+    tasks.value = await getTasks(selectedDate.value);
+  } catch (error) {
+    taskFormError.value = error instanceof Error ? error.message : "Не удалось сохранить задачу.";
+  } finally {
+    taskSaving.value = false;
+  }
+}
+
+async function removeTask(task: DailyTask): Promise<void> {
+  if (task.status !== "PENDING" || taskSaving.value) return;
+  taskSaving.value = true;
+  taskErrorMessage.value = "";
+  try {
+    await deleteTask(task.id);
+    tasks.value = tasks.value.filter((item) => item.id !== task.id);
+  } catch (error) {
+    taskErrorMessage.value = error instanceof Error ? error.message : "Не удалось удалить задачу.";
+  } finally {
+    taskSaving.value = false;
   }
 }
 
 watch(selectedDate, () => {
   selectedFilter.value = "all";
+  closeTaskForm();
   void loadDashboard();
 }, { immediate: true });
 
 function selectFilter(filter: GuestFilter): void {
+  closeTaskForm();
   selectedFilter.value = filter;
   if (!visibleGuests.value.some((guest) => guest.bookingId === selectedBookingId.value)) {
     selectedBookingId.value = visibleGuests.value[0]?.bookingId ?? null;
   }
+}
+
+function selectGuest(bookingId: number): void {
+  selectedBookingId.value = bookingId;
+  closeTaskForm();
 }
 </script>
 
@@ -153,7 +309,7 @@ function selectFilter(filter: GuestFilter): void {
               :key="guest.bookingId"
               type="button"
               :class="['guest-card', { active: guest.bookingId === selectedGuest?.bookingId }]"
-              @click="selectedBookingId = guest.bookingId"
+              @click="selectGuest(guest.bookingId)"
             >
               <span class="guest-card__main">
                 <strong>{{ guest.petName }}</strong>
@@ -199,6 +355,90 @@ function selectFilter(filter: GuestFilter): void {
               <p v-if="selectedGuest.dietRestrictions">Питание: {{ selectedGuest.dietRestrictions }}</p>
               <p v-if="selectedGuest.careInstructions">Уход: {{ selectedGuest.careInstructions }}</p>
             </div>
+
+            <section class="task-panel" aria-label="Задачи на день">
+              <header>
+                <h4>Задачи на день</h4>
+                <span>{{ formatDate(selectedDate) }}</span>
+                <button v-if="canManageTasks" type="button" class="task-action" @click="openCreateTaskForm">
+                  Добавить задачу
+                </button>
+              </header>
+              <p v-if="taskErrorMessage" class="task-error" role="alert">{{ taskErrorMessage }}</p>
+              <form v-if="taskFormOpen" class="task-form" @submit.prevent="saveTask">
+                <h5>{{ editingTaskId === null ? "Новая задача" : "Редактирование задачи" }}</h5>
+                <label>
+                  Название
+                  <input v-model="taskTitle" required maxlength="255" autocomplete="off">
+                </label>
+                <div class="task-form__row">
+                  <label>
+                    Тип
+                    <select v-model="taskType">
+                      <option value="FEEDING">Кормление</option>
+                      <option value="DIET">Диета</option>
+                      <option value="WALKING">Прогулка</option>
+                      <option value="HEALTH_CHECK">Осмотр здоровья</option>
+                      <option value="MEDICATION">Лекарство</option>
+                      <option value="CUSTOM">Другое</option>
+                    </select>
+                  </label>
+                  <label>
+                    Дата
+                    <input
+                      v-model="taskDate"
+                      type="date"
+                      required
+                      :min="selectedGuest.checkInDate"
+                      :max="lastTaskDate"
+                    >
+                  </label>
+                  <label>
+                    Время
+                    <input v-model="taskTime" type="time">
+                  </label>
+                </div>
+                <label>
+                  Комментарий
+                  <textarea v-model="taskComment" maxlength="2000" rows="2"></textarea>
+                </label>
+                <p v-if="taskFormError" class="task-error" role="alert">{{ taskFormError }}</p>
+                <div class="task-form__actions">
+                  <button type="button" class="task-action task-action--quiet" :disabled="taskSaving" @click="closeTaskForm">
+                    Отмена
+                  </button>
+                  <button type="submit" class="task-action" :disabled="taskSaving || !taskTitle.trim() || !taskDate">
+                    {{ taskSaving ? "Сохраняем…" : "Сохранить" }}
+                  </button>
+                </div>
+              </form>
+              <p v-if="tasksLoading" class="task-empty">Загружаем задачи…</p>
+              <p v-else-if="!guestTasks.length" class="task-empty">На этот день задач нет.</p>
+              <ul v-else class="task-list">
+                <li v-for="task in guestTasks" :key="task.id" :class="{ completed: task.status === 'COMPLETED' }">
+                  <label>
+                    <input
+                      type="checkbox"
+                      :checked="task.status === 'COMPLETED'"
+                      :disabled="togglingTaskId !== null"
+                      @change="changeTaskStatus(task)"
+                    >
+                    <span class="task-copy">
+                      <strong>{{ task.title }}</strong>
+                      <small v-if="task.scheduledTime">{{ task.scheduledTime }}</small>
+                      <small v-if="task.comment">{{ task.comment }}</small>
+                    </span>
+                  </label>
+                  <span class="task-status">
+                    {{ task.completedAt ? `Выполнено в ${formatTime(task.completedAt)}` : "Не выполнено" }}
+                  </span>
+                  <span v-if="canManageTasks && task.status === 'PENDING'" class="task-row-actions">
+                    <button type="button" class="task-link" :disabled="taskSaving" @click="openEditTaskForm(task)">Изменить</button>
+                    <button type="button" class="task-link task-link--danger" :disabled="taskSaving" @click="removeTask(task)">Удалить</button>
+                  </span>
+                </li>
+              </ul>
+            </section>
           </article>
           <div v-else class="guest-detail empty-detail">
             <p v-if="loading">Загружаем данные…</p>
@@ -441,6 +681,184 @@ function selectFilter(filter: GuestFilter): void {
   margin-top: 8px;
 }
 
+.task-panel {
+  margin-top: 20px;
+  border-top: 1px solid #dfe4ec;
+}
+
+.task-panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+}
+
+.task-panel header h4 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.task-action {
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 6px;
+  color: #fff;
+  background: #202a3a;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.task-action:disabled,
+.task-link:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.task-action--quiet {
+  color: #39465b;
+  background: #eef1f5;
+}
+
+.task-form {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 14px;
+  border: 1px solid #dfe4ec;
+  border-radius: 8px;
+  background: #f9fafc;
+}
+
+.task-form h5 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.task-form label {
+  display: grid;
+  gap: 5px;
+  color: #57647a;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.task-form input,
+.task-form select,
+.task-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid #dfe4ec;
+  border-radius: 6px;
+  color: #29364a;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+}
+
+.task-form__row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 0.8fr;
+  gap: 10px;
+}
+
+.task-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.task-panel header span,
+.task-status {
+  color: #68758b;
+  font-size: 11px;
+}
+
+.task-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.task-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 0;
+  border-top: 1px solid #e4e8ee;
+}
+
+.task-row-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.task-link {
+  padding: 3px 0;
+  border: 0;
+  color: #315fc9;
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.task-link--danger {
+  color: #a9322e;
+}
+
+.task-list label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.task-list input {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  accent-color: #20815a;
+}
+
+.task-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.task-copy strong {
+  color: #29364a;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.task-copy small {
+  color: #68758b;
+  font-size: 11px;
+}
+
+.task-list li.completed .task-copy strong {
+  color: #768195;
+  text-decoration: line-through;
+}
+
+.task-empty,
+.task-error {
+  margin: 0;
+  padding: 12px 0;
+  color: #68758b;
+  font-size: 12px;
+}
+
+.task-error {
+  color: #a9322e;
+}
+
 .empty-state,
 .empty-detail {
   display: grid;
@@ -491,6 +909,15 @@ function selectFilter(filter: GuestFilter): void {
 
   .guest-card {
     flex-direction: column;
+  }
+
+  .task-list li {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .task-form__row {
+    grid-template-columns: 1fr;
   }
 }
 </style>
