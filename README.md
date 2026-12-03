@@ -34,6 +34,9 @@
 ### Frontend
 Html, css, vue, vite, javascript, typescript
 
+### 🎨 Макет интерфейса
+[Открыть макет ZooCRM в Figma](https://www.figma.com/design/NJM1Jboilq8U5xXDrJKRP8/Untitled?node-id=2060-20&p=f)
+
 ---
 
 ## ✨ Ключевые возможности MVP
@@ -74,26 +77,39 @@ HTTP Request ──► [Routing / Endpoints]
 * Docker и Docker Compose
 * Node.js 22.12+ и npm *(для фронтенда)*
 
-### 2. Запуск бэкенда
+### 2. Подготовка локальных настроек и запуск бэкенда
+
+Все команды ниже выполняются из PowerShell. Сначала перейдите в корень клонированного репозитория и создайте локальный `.env` из шаблона:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Для локальной разработки в шаблоне уже указаны согласованные настройки PostgreSQL и Mailpit. `.env` хранит локальные значения и не должен попадать в Git.
+
+Запустите PostgreSQL и локальный почтовый ящик:
+
 ```powershell
 docker compose up -d postgres mailpit
-cd backend
+Set-Location .\backend
 .\gradlew.bat run
 ```
-Сервер будет доступен по адресу: `http://localhost:8080`  
-Эндпоинт проверки работоспособности: `GET http://localhost:8080/api/v1/health`
+
+Ktor запустится на `http://localhost:8080`; проверить его доступность можно по адресу `http://localhost:8080/api/v1/health`. PostgreSQL сохраняет данные в Docker volume, а письма для локальной разработки отображаются в Mailpit на `http://localhost:8025`.
 
 ### 3. Запуск фронтенда
 
-В отдельном PowerShell-окне:
+Откройте второе окно PowerShell, перейдите в корень репозитория и выполните:
 ```powershell
-cd frontend
+Set-Location .\frontend
 npm ci
 npm run dev
 ```
 
-Откройте `http://127.0.0.1:5173/#/login`. Vite проксирует запросы `/api` на Ktor (`http://127.0.0.1:8080`). Для локальной проверки кода регистрации откройте Mailpit: `http://127.0.0.1:8025`.
+Откройте `http://127.0.0.1:5173/#/login`. Vite проксирует запросы `/api` на Ktor (`http://127.0.0.1:8080`). Регистрационные письма в локальном режиме можно посмотреть в Mailpit: `http://127.0.0.1:8025`.
 
-Для сборки production-фронтенда выполните `npm run build` в папке `frontend`, затем запустите backend. Ktor раздаёт собранную версию из `frontend/dist`.
+Чтобы остановить локальные PostgreSQL и Mailpit, из корня репозитория выполните `docker compose down`. Данные PostgreSQL при этом останутся в Docker volume.
+
+Для сборки production-фронтенда выполните `npm ci` и `npm run build` в папке `frontend`, затем запустите backend. Ktor раздаёт собранную версию из `frontend/dist`.
 
 
