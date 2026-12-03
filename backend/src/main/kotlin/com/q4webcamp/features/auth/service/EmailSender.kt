@@ -126,7 +126,15 @@ class GoogleAppsScriptEmailSender(
             val accepted = responseJson?.get("ok")?.toString() == "true"
             if (!accepted) {
                 val relayError = responseJson?.get("error")?.jsonPrimitive?.contentOrNull
-                    ?.takeIf { it in setOf("unauthorized", "invalid_request", "send_failed") }
+                    ?.takeIf {
+                        it in setOf(
+                            "unauthorized",
+                            "invalid_request",
+                            "send_failed",
+                            "authorization_required",
+                            "mail_quota_exceeded"
+                        )
+                    }
                     ?: "invalid_response"
                 logger.warn(
                     "Google Apps Script email relay rejected verification email (httpStatus={}, relayError={})",

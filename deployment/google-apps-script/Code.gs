@@ -4,6 +4,10 @@
  * Deploy as a web app that executes as the deploying user and is accessible
  * to anyone, including anonymous callers. The shared token gates every send.
  */
+function doGet() {
+  return json_({ ok: true, service: "zoocrm-gmail-relay" });
+}
+
 function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || "{}");
@@ -26,8 +30,17 @@ function doPost(e) {
     });
     return json_({ ok: true });
   } catch (error) {
-    // Do not log recipient addresses, verification codes, or token values.
-    return json_({ ok: false, error: "send_failed" });
+    // Expose only a broad, non-sensitive failure category. Never log the
+    // recipient, verification code, token, or raw exception message.
+    let errorCode = "send_failed";
+    const message = String(error && error.message || "").toLowerCase();
+    if (message.includes("authorization") || message.includes("permission")) {
+      errorCode = "authorization_required";
+    } else if (message.includes("quota") || message.includes("too many") || message.includes("limit")) {
+      errorCode = "mail_quota_exceeded";
+    }
+    console.error("Gmail relay failure: " + errorCode);
+    return json_({ ok: false, error: errorCode });
   }
 }
 
