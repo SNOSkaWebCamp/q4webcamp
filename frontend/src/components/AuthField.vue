@@ -17,7 +17,7 @@ const emit = defineEmits<{ "update:modelValue": [value: string] }>();
     <input
       v-bind="$attrs"
       :value="modelValue"
-      :class="{ 'is-invalid': invalid }"
+      :aria-invalid="invalid ? 'true' : undefined"
       @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
     >
     <span v-if="error" class="field-error" role="alert">

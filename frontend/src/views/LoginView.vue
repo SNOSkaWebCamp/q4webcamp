@@ -39,7 +39,6 @@ async function submit(): Promise<void> {
         autocomplete="tel"
         placeholder="Введите номер телефона"
         :invalid="Boolean(errorMessage)"
-        :error="errorMessage"
         required
       />
       <AuthField
@@ -52,6 +51,7 @@ async function submit(): Promise<void> {
         :invalid="Boolean(errorMessage)"
         required
       />
+      <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }}</p>
       <button class="action-button" type="submit" :disabled="busy">{{ busy ? "Входим…" : "Войти" }}</button>
       <RouterLink class="action-button action-secondary" to="/register">Зарегистрироваться</RouterLink>
       <RouterLink class="forgot-link" to="/forgot-password">Забыли пароль?</RouterLink>

@@ -101,13 +101,13 @@ a:hover {
   border-color: #0785f5;
 }
 
-.field input.is-invalid {
+.field input[aria-invalid="true"] {
   border-color: transparent;
   color: #f00;
   background: #ffa4a6;
 }
 
-.field input.is-invalid::placeholder {
+.field input[aria-invalid="true"]::placeholder {
   color: #f00;
 }
 
@@ -199,10 +199,6 @@ a:hover {
   margin: 0;
   color: #287a3e;
   font-size: 12px;
-}
-
-.login-form .field-error {
-  margin-top: -14px;
 }
 
 .recovery-finished {
